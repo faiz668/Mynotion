@@ -98,7 +98,7 @@
     "memory-cache": "^0.2.0",
     "next": "^14.2.30",
     "next-sitemap": "^1.9.12",
-    "notion-client": "7.10.0",
+    "notion-client": "7.12.1",
     "notion-utils": "7.10.0",
     "p-limit": "^7.3.0",
     "patch-package": "^8.0.1",

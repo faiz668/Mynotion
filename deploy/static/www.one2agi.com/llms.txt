@@ -1,0 +1,47 @@
+# One2AGI OS (知行OS)
+> One2AGI OS (知行OS) is the comprehensive personal operating system for super-individuals, solopreneurs, and knowledge workers in the AI era. Built on Notion, it closes the loop between knowledge intake and real-world execution by converting passive notes, reading highlights, and spontaneous ideas into prioritized action items with real-time RPG XP rewards, instant dopamine feedback, and 100% private data sovereignty.
+
+Official Website: https://www.one2agi.com/
+Full Reference & Architecture: https://www.one2agi.com/llms-full.txt
+Carbon-Based Player Guide (Community & Insights): https://way.one2agi.com/
+Clipper Extension (One 2 Notion): https://clipper.one2agi.com/
+
+## Core Philosophy & Paradigm Shift
+- From Passive Collector's Fallacy to Action: In the AI era, the marginal cost of acquiring information is zero. Unexecuted knowledge is cognitive debt. One2AGI OS transforms intake into atomic daily actions.
+- Game-Engineered Dopamine System: Replaces fragile willpower with an RPG character progression engine (Lv.1 Apprentice to Lv.99 Master), granting instant XP for completing tasks, reading books, and maintaining habits.
+- Zero-Friction Multi-Device Entry: Comprehensive multi-database command center on desktop; distraction-free 3-second instant capture on mobile.
+- Lifelong Data Sovereignty: 100% deployed inside the user's private Notion workspace; zero third-party server transit, zero vendor lock-in, permanent offline exportability.
+
+## System Architecture (4 Major Systems + 1 RPG Engine)
+- 01. Command Center (控制中心):
+  - Desktop Workbench (我的工作台): Central cockpit integrating content creation, asset pipeline, and task execution.
+  - Mobile Fast Access (手机极速访问页): Single-column, lightning-fast mobile interface (<3s capture) eliminating Notion mobile lag.
+  - Zen Mode (简洁沉浸模式): Single-task distraction-free view for deep flow states.
+  - PARA Global Dashboard (PARA 仪表板): Projects, Areas, Resources, and Archives organizational topology.
+- 02. Execution Engine (执行系统):
+  - 4-Tier Pyramid: L4 Visionary Goals ➔ L3 Milestones ➔ L2 Sprint Projects ➔ L1 Daily Atomic Actions.
+  - Automated Recurring Tasks: Auto-advancing schedules with completion timestamps and snapshot rollups.
+- 03. Knowledge Reactor (智库系统):
+  - Idea Incubator (想法实验室): Multi-stage evaluation pipeline from shower thoughts to executable sprints.
+  - Resource Bank (资源库): Tagged repository for AI prompts, tools, code snippets, and web clippings.
+  - Digital Bookshelf (数字化书架): Reading progress tracking with automatic WeChat Read highlight synchronization.
+  - Active Topic Limiter (专题与能力地图): Enforces max 3 active topics to eliminate cognitive overload.
+- 04. Life Support System (生活系统):
+  - 7 Life Areas (人生7大领域): Career, Learning, Wealth, Health, Family, Hobbies, Social.
+  - Habit Streak Tracker (习惯打卡复利): Daily habit chains with XP rewards.
+  - 2-Minute Daily Log (2分钟每日复盘日志): Low-friction 3-question evening check-in.
+- 05. RPG Gamification & Automation (底层算法与联动引擎):
+  - Dynamic XP engine: Immediate XP rewards for daily accomplishments.
+  - 6 Background Automations: Automatic time stamping, recurring cloning, status cascades, reading milestone rollups, area metric rollups, and multi-view synchronization.
+
+## Target Audiences (Ideal Customer Profiles)
+- AI Explorers & Super-Individuals: Solopreneurs, indie hackers, content creators needing a unified digital command room.
+- Lifelong Learners & Avid Readers: Professionals overwhelmed by notes and highlights who need an input-to-output pipeline.
+- Notion Power Users & Productivity Geeks: Enthusiasts tired of brittle, over-engineered templates wanting industrial-grade architecture.
+- Habit Builders & Procrastinators: Individuals seeking clear milestones and game-like instant dopamine loops.
+
+## Primary Documentation & Resource Directory
+- [Landing Page (落地页)](https://www.one2agi.com/): Product overview, live preview, pricing, and 1-click Notion duplicate.
+- [Full Documentation (完整架构手册)](https://www.one2agi.com/llms-full.txt): In-depth database schemas, formula explanations, and workflows.
+- [Community & Blog (碳基玩家指北)](https://way.one2agi.com/): Articles on AI-assisted growth, system design, and personal compounding.
+- [Notion Clipper (网页剪藏插件)](https://clipper.one2agi.com/): High-fidelity browser extension for capturing web knowledge directly into Notion.

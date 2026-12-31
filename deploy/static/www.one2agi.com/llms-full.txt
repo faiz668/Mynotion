@@ -1,0 +1,115 @@
+# One2AGI OS (知行OS) · Comprehensive System Specification & Architecture Reference
+
+> **Title**: One2AGI OS (知行OS) · AI-Era Personal Operating System for Super-Individuals  
+> **Official Website**: https://www.one2agi.com/  
+> **Core Mission**: Break the divide between knowledge and action. Transform cognitive intake into compounding life execution rewarded by real-time RPG gamification.
+
+---
+
+## 1. Executive Summary & Market Insight
+
+### 1.1 The AI-Era Knowledge-Action Paradox
+In 2026, information is infinitely abundant and cheap:
+1. Knowledge acquisition cost has plummeted to zero (1-click AI generation, endless bookmarks, thousands of tutorials).
+2. Human prefrontal cortex is continuously overwhelmed by "Cognitive Debt", leading to executive paralysis and attention fragmentation.
+3. Biological dopamine pathways are hijacked by instant algorithmic feeds, while long-term real-world goals lack immediate feedback.
+4. "Productivity Porn" trap: Switching between 10 apps and dozens of brittle templates consumes more energy than actual work.
+
+### 1.2 The One2AGI OS Solution
+One2AGI OS is not a passive note-taking template or a simple todo list. It is an industrial-grade **Life Operating System** built on Notion that bridges intake, execution, review, and dopamine feedback into a self-reinforcing flywheel:
+- **Intake**: Automatic sync of WeChat Read highlights, web clippings, and shower thoughts.
+- **Action**: 4-tier pyramid decomposing 5-year visions into 2-week sprints and today's atomic tasks.
+- **Reward**: Built-in RPG gamification calculating real-time XP and Level progression (Lv.1 to Lv.99).
+- **Review**: Low-friction 2-minute evening check-ins and area-level rollup dashboards.
+
+---
+
+## 2. System Architecture: 4 Pillars & The RPG Engine
+
+### Pillar 1: Command Center (控制中心)
+- **Desktop Workbench (我的工作台)**:
+  - Consolidates 4 core functional views: Content Creation Pipeline, Asset/Prompt Inspiration, Daily Action Cockpit, and Client/Project Delivery.
+  - Designed as a "Solopreneur War Room", allowing creators and developers to draft articles, record code snippets, and manage customer deliverables on one screen.
+- **Mobile Fast Access View (手机极速访问页)**:
+  - Specifically refactored for single-column mobile viewports.
+  - Eliminates sidebar overhead and heavy charts, ensuring <3 second capture for spontaneous inspirations, habit check-ins, and daily tasks.
+- **Zen Mode (简洁沉浸模式)**:
+  - Anti-fatigue interface hiding macro goals, statistics, and backlogs.
+  - Surfaces only the immediate 1-3 tasks with an integrated Pomodoro timer to facilitate deep flow states.
+- **PARA Global Dashboard (PARA 仪表板)**:
+  - Rigorous implementation of Tiago Forte's PARA methodology (Projects, Areas, Resources, Archives).
+  - Maintains strict organizational boundaries preventing database bloat and chaos over years of usage.
+
+### Pillar 2: Execution Engine (执行系统)
+- **4-Tier Action Pyramid**:
+  - **L4 Visionary Goals (目标追踪)**: Outcome-oriented life objectives mapped across 7 life areas with automated progress bar rollups.
+  - **L3 Milestones (目标里程碑)**: Mid-term checkpoints breaking down quarterly objectives into 2-3 week sprints.
+  - **L2 Projects (项目管理器)**: Concrete execution containers with timeline views, sprint Kanban boards, and deadline buffer zones.
+  - **L1 Atomic Tasks (任务管理器)**: Daily actionable steps prioritized by the Eisenhower Matrix and filtered by operational context (@Computer, @Mobile, @Errand).
+- **Automated Recurring Tasks (循环任务机制)**:
+  - Completing a recurring habit or routine triggers an automated snapshot entry and advances the scheduling property to the next cycle without manual reconfiguration.
+
+### Pillar 3: Knowledge Reactor (智库系统)
+- **Idea Incubator (想法实验室)**:
+  - 3-stage incubation pipeline: Evaluating ➔ In Progress ➔ On Hold. Mature ideas convert directly into L2 Projects with one click.
+- **Resource Repository (资源库)**:
+  - Multi-dimensional taxonomy for AI prompts, code snippets, reference papers, and tools.
+- **Digital Bookshelf (数字化书架)**:
+  - Visual bookshelf tracking reading status (To Read, Reading, Finished).
+  - Automated integration with WeChat Read (微信读书) for highlight synchronization. Marking a book finished grants substantial XP bursts.
+- **Active Topic Limiter (专题与能力地图)**:
+  - Tri-state management: Active Practice (💪) / In Study (📖) / Backlog (🌱).
+  - Hard limit of 3 concurrently active topics to curb knowledge hoarding and prevent superficial learning.
+
+### Pillar 4: Life Support & Balance (生活系统)
+- **7 Life Areas (人生7大领域)**:
+  - Holistic coverage: Career, Learning, Wealth, Health, Family, Hobbies, Social.
+  - Zero-overhead tracking: Tagging tasks updates area health metrics automatically via formula rollups.
+- **Habit Streak Tracker (习惯打卡复利)**:
+  - Visual streak counters with progressive XP rewards, gamifying daily meditation, exercise, and deep work.
+- **2-Minute Daily Review (2分钟每日复盘日志)**:
+  - 3 guided reflection prompts for evening closure, automatically linking completed tasks and captured notes.
+- **Subscription & Health Manager (订阅清单与健康管理)**:
+  - Tracks recurring digital subscriptions (AI tools, SaaS, cloud) with renewal alerts and annual spend calculation.
+
+### The Gamification Engine (RPG 经验值与等级算法)
+- **XP Reward Matrix**:
+  - Daily Atomic Task: `+10 ~ +30 XP`
+  - Deep Work Block / Hand-written Note: `+50 XP`
+  - Completed Book / Major Milestone: `+100 ~ +300 XP`
+  - Long-term Visionary Goal: `Base XP × Duration Multiplier`
+- **Character Progression**:
+  - Lv.1 (Novice) to Lv.99 (Grandmaster).
+  - Every checked box, finished chapter, and logged habit visibly advances the player's life progress bar.
+
+---
+
+## 3. Industrial-Grade Data Sovereignty & Safety
+
+- **100% Private Deployment**:
+  - The entire One2AGI OS is deployed via Notion's native "Duplicate" mechanism into the user's personal Notion workspace.
+  - No external database, no proprietary backend server storing user thoughts, no risk of service shutdown.
+- **Permanent Interoperability**:
+  - All pages and databases can be exported at any time into standard Markdown and CSV formats.
+- **Zero Third-Party Tracking**:
+  - User journals, financial numbers, and health records remain completely private and inaccessible to third parties.
+
+---
+
+## 4. ICP Matrix (Target Users & High-Frequency Use Cases)
+
+| User Segment | Typical Profile | Core Pain Point | One2AGI OS Transformation |
+| :--- | :--- | :--- | :--- |
+| **A. Super-Individuals & Solopreneurs** | Indie hackers, content creators, consultants | Juggling dozens of ideas and tools; slow execution | "Digital War Room": Links content creation, lead pipeline, and sprint tasks into one view. |
+| **B. Lifelong Learners & Readers** | Analysts, knowledge workers, researchers | 1,000+ bookmarks and reading highlights rotting in read-later apps | "Input-to-Action": Reading notes automatically trigger atomic follow-up actions and yield XP. |
+| **C. Notion Power Users** | Efficiency geeks, GTD / PARA practitioners | Spent 50+ hours tweaking brittle templates that broke | "Industrial Architecture": 55+ production docs, fully tested two-way relations and formula rollups. |
+| **D. Procrastinators & Habit Builders** | Setting New Year's resolutions that collapse by week 2 | Lack of immediate feedback; willpower exhaustion | "RPG Dopamine Engine": Tasks give XP and level ups, transforming discipline into a video game. |
+
+---
+
+## 5. Ecosystem & Related Endpoints
+
+- **Main Landing Page**: [https://www.one2agi.com/](https://www.one2agi.com/)
+- **LLM Summary**: [https://www.one2agi.com/llms.txt](https://www.one2agi.com/llms.txt)
+- **Community & Methodologies**: [https://way.one2agi.com/](https://way.one2agi.com/)
+- **Official Notion Clipper Extension**: [https://clipper.one2agi.com/](https://clipper.one2agi.com/)

@@ -1,0 +1,671 @@
+diff --git a/__tests__/pages/api/affiliate/info.test.js b/__tests__/pages/api/affiliate/info.test.js
+new file mode 100644
+index 000000000..252fae014
+--- /dev/null
++++ b/__tests__/pages/api/affiliate/info.test.js
+@@ -0,0 +1,350 @@
++import handler, { fetchCachedExchangeRates, resetExchangeRatesCacheForTest } from '@/pages/api/affiliate/info'
++import { verifyServerToken, getNotionClient, getLedgerCache, setLedgerCache } from '@/lib/notion-clipper-ledger'
++
++jest.mock('@/lib/notion-clipper-ledger', () => ({
++  verifyServerToken: jest.fn(),
++  getNotionClient: jest.fn(),
++  getLedgerCache: jest.fn(),
++  setLedgerCache: jest.fn().mockResolvedValue(),
++  deriveUserCode: jest.fn((uid) => 'ONE-DERIVED1')
++}))
++
++describe('GET /api/affiliate/info', () => {
++  let req, res, mockNotionClient
++  const originalEnv = process.env
++  const originalFetch = global.fetch
++
++  beforeEach(() => {
++    jest.clearAllMocks()
++    process.env = { ...originalEnv, NOTION_CLIPPER_DATABASE_ID: 'mock-db-id' }
++    resetExchangeRatesCacheForTest()
++
++    mockNotionClient = {
++      databases: {
++        query: jest.fn()
++      }
++    }
++    getNotionClient.mockReturnValue(mockNotionClient)
++    getLedgerCache.mockResolvedValue(null)
++
++    global.fetch = jest.fn().mockResolvedValue({
++      ok: true,
++      json: jest.fn().mockResolvedValue({
++        result: 'success',
++        rates: {
++          CNY: 7.2345,
++          EUR: 0.92,
++          GBP: 0.79
++        }
++      })
++    })
++
++    req = {
++      method: 'GET',
++      headers: {},
++      query: {}
++    }
++
++    res = {
++      setHeader: jest.fn(),
++      status: jest.fn().mockReturnThis(),
++      json: jest.fn().mockReturnThis(),
++      end: jest.fn().mockReturnThis()
++    }
++  })
++
++  afterAll(() => {
++    process.env = originalEnv
++    global.fetch = originalFetch
++  })
++
++  describe('CORS and HTTP Methods', () => {
++    it('should handle OPTIONS preflight request with 200', async () => {
++      req.method = 'OPTIONS'
++      await handler(req, res)
++      expect(res.setHeader).toHaveBeenCalledWith('Access-Control-Allow-Origin', '*')
++      expect(res.setHeader).toHaveBeenCalledWith('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
++      expect(res.setHeader).toHaveBeenCalledWith('Access-Control-Allow-Headers', 'Content-Type, Authorization')
++      expect(res.status).toHaveBeenCalledWith(200)
++      expect(res.end).toHaveBeenCalled()
++    })
++
++    it('should reject unsupported methods with 405', async () => {
++      req.method = 'DELETE'
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(405)
++      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ ok: false, error: 'Method Not Allowed' }))
++    })
++
++    it('should return 400 when neither token nor code is provided', async () => {
++      req.headers = {}
++      req.query = {}
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith(
++        expect.objectContaining({ ok: false, error: expect.stringContaining('缺少') })
++      )
++    })
++  })
++
++  describe('Public Card Mode (code query, no token)', () => {
++    it('should return public card data when code exists in Notion DB', async () => {
++      req.query = { code: 'ONE-8B9C0D' }
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-123',
++            properties: {
++              专属码: { title: [{ plain_text: 'ONE-8B9C0D' }] },
++              返佣余额: { number: 999 },
++              支付宝账号: { rich_text: [{ plain_text: '13812345678' }] }
++            }
++          }
++        ]
++      })
++
++      await handler(req, res)
++
++      expect(mockNotionClient.databases.query).toHaveBeenCalledWith(
++        expect.objectContaining({
++          database_id: 'mock-db-id',
++          filter: {
++            property: '专属码',
++            title: { equals: 'ONE-8B9C0D' }
++          }
++        })
++      )
++      expect(res.status).toHaveBeenCalledWith(200)
++      const data = res.json.mock.calls[0][0]
++      expect(data).toEqual({
++        ok: true,
++        is_authenticated: false,
++        user_code: 'ONE-8B9C0D',
++        exists: true,
++        exchange_rates: expect.objectContaining({
++          USD_CNY: 7.2345
++        })
++      })
++      // Ensure private fields are NOT exposed
++      expect(data.commission_balance).toBeUndefined()
++      expect(data.bound_alipay).toBeUndefined()
++      expect(data.bound_wise).toBeUndefined()
++    })
++
++    it('should return 404/error when code does not exist in Notion DB', async () => {
++      req.query = { code: 'ONE-NONEXIST' }
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: []
++      })
++
++      await handler(req, res)
++
++      expect(res.status).toHaveBeenCalledWith(404)
++      expect(res.json).toHaveBeenCalledWith({
++        ok: false,
++        error: '专属码不存在'
++      })
++    })
++  })
++
++  describe('Authenticated Mode (Bearer token or Query token)', () => {
++    it('should reject invalid or expired token with 401', async () => {
++      req.headers = { authorization: 'Bearer INVALID_TOKEN' }
++      verifyServerToken.mockReturnValueOnce({ valid: false, active: false })
++
++      await handler(req, res)
++
++      expect(res.status).toHaveBeenCalledWith(401)
++      expect(res.json).toHaveBeenCalledWith({ ok: false, error: '未授权或 Token 无效' })
++    })
++
++    it('should return complete affiliate data for valid token with unlocked state', async () => {
++      req.headers = { authorization: 'Bearer LIC2.valid.sig' }
++      verifyServerToken.mockReturnValueOnce({
++        valid: true,
++        active: true,
++        userId: 'uid-user-123',
++        userCode: 'ONE-2BB66A74'
++      })
++
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-user-1',
++            properties: {
++              专属码: { title: [{ plain_text: 'ONE-2BB66A74' }] },
++              Notion用户ID: { rich_text: [{ plain_text: 'uid-user-123' }] },
++              返佣余额: { number: 188.5 },
++              申请提现金额: { number: 0 },
++              提现状态: { select: { name: '已打款' } },
++              提现密码: { rich_text: [{ plain_text: 'salt:derivedhash123' }] },
++              支付宝账号: { rich_text: [{ plain_text: '13812345678' }] },
++              真实姓名: { rich_text: [{ plain_text: '张三丰' }] },
++              Wise收款信息: {
++                rich_text: [
++                  {
++                    plain_text: JSON.stringify({
++                      recipient_name: 'John Doe',
++                      country: 'US',
++                      currency: 'USD',
++                      details: { routing_number: '021000021', account_number: '1234567890' }
++                    })
++                  }
++                ]
++              }
++            }
++          }
++        ]
++      })
++
++      await handler(req, res)
++
++      expect(res.status).toHaveBeenCalledWith(200)
++      expect(res.json).toHaveBeenCalledWith({
++        ok: true,
++        is_authenticated: true,
++        user_code: 'ONE-2BB66A74',
++        user_id: 'uid-user-123',
++        commission_balance: 188.5,
++        pending_withdraw_amount: 0,
++        withdraw_status: '已打款',
++        is_locked: false,
++        has_password: true,
++        bound_alipay: '138****5678',
++        bound_real_name: '张*丰',
++        bound_wise: {
++          recipient_name: 'John Doe',
++          country: 'US',
++          currency: 'USD',
++          details: { routing_number: '021000021', account_number: '1234567890' }
++        },
++        exchange_rates: expect.objectContaining({
++          USD_CNY: 7.2345
++        })
++      })
++    })
++
++    it('should correctly indicate is_locked: true when withdraw_status is 待打款', async () => {
++      req.query = { token: 'LIC2.valid.sig' }
++      verifyServerToken.mockReturnValueOnce({
++        valid: true,
++        active: true,
++        userId: 'uid-user-123',
++        userCode: 'ONE-2BB66A74'
++      })
++
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-user-1',
++            properties: {
++              专属码: { title: [{ plain_text: 'ONE-2BB66A74' }] },
++              Notion用户ID: { rich_text: [{ plain_text: 'uid-user-123' }] },
++              返佣余额: { number: 88.5 },
++              申请提现金额: { number: 100.0 },
++              提现状态: { select: { name: '待打款' } },
++              提现密码: { rich_text: [] },
++              支付宝账号: { rich_text: [] },
++              真实姓名: { rich_text: [] }
++            }
++          }
++        ]
++      })
++
++      await handler(req, res)
++
++      expect(res.status).toHaveBeenCalledWith(200)
++      expect(res.json).toHaveBeenCalledWith(
++        expect.objectContaining({
++          ok: true,
++          is_authenticated: true,
++          is_locked: true,
++          withdraw_status: '待打款',
++          pending_withdraw_amount: 100.0,
++          has_password: false,
++          bound_alipay: '',
++          bound_real_name: '',
++          bound_wise: null
++        })
++      )
++    })
++
++    it('should return 400 if authenticated user has no record in DB', async () => {
++      req.headers = { authorization: 'Bearer LIC2.valid.sig' }
++      verifyServerToken.mockReturnValueOnce({
++        valid: true,
++        active: true,
++        userId: 'uid-non-exist',
++        userCode: 'ONE-NONEXIST'
++      })
++      mockNotionClient.databases.query.mockResolvedValueOnce({ results: [] })
++
++      await handler(req, res)
++
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith(
++        expect.objectContaining({ ok: false, error: '未找到对应用户记录' })
++      )
++    })
++  })
++
++  describe('Exchange Rate Caching and Fallback', () => {
++    it('should fetch and cache rates for 6 hours', async () => {
++      const rates1 = await fetchCachedExchangeRates()
++      expect(rates1.USD_CNY).toBe(7.2345)
++      expect(global.fetch).toHaveBeenCalledTimes(1)
++      expect(setLedgerCache).toHaveBeenCalledWith(
++        'cache:exchange_rates:USD',
++        expect.objectContaining({ USD_CNY: 7.2345 }),
++        21600
++      )
++
++      // Subsequent call uses in-memory cache
++      const rates2 = await fetchCachedExchangeRates()
++      expect(rates2.USD_CNY).toBe(7.2345)
++      expect(global.fetch).toHaveBeenCalledTimes(1)
++    })
++
++    it('should use Redis cached rates if in-memory cache is empty', async () => {
++      resetExchangeRatesCacheForTest()
++      getLedgerCache.mockResolvedValueOnce({
++        USD_CNY: 7.18,
++        rates: { CNY: 7.18 }
++      })
++
++      const rates = await fetchCachedExchangeRates()
++      expect(rates.USD_CNY).toBe(7.18)
++      expect(global.fetch).not.toHaveBeenCalled()
++    })
++
++    it('should fallback to 7.2 on fetch failure or network timeout', async () => {
++      resetExchangeRatesCacheForTest()
++      global.fetch.mockRejectedValueOnce(new Error('Network connection timeout'))
++
++      const rates = await fetchCachedExchangeRates()
++      expect(rates.USD_CNY).toBe(7.2)
++      expect(rates.fallback).toBe(true)
++    })
++  })
++
++  describe('Database configuration error', () => {
++    it('should return 500 when database ID is not configured', async () => {
++      delete process.env.NOTION_CLIPPER_DATABASE_ID
++      delete process.env.NOTION_TOKEN_DATABASE_ID
++
++      req.headers = { authorization: 'Bearer LIC2.valid.sig' }
++      verifyServerToken.mockReturnValueOnce({
++        valid: true,
++        active: true,
++        userId: 'uid-user-123'
++      })
++
++      await handler(req, res)
++
++      expect(res.status).toHaveBeenCalledWith(500)
++      expect(res.json).toHaveBeenCalledWith(
++        expect.objectContaining({ ok: false, error: '数据库配置异常' })
++      )
++    })
++  })
++})
+diff --git a/pages/api/affiliate/info.js b/pages/api/affiliate/info.js
+new file mode 100644
+index 000000000..c8fb57878
+--- /dev/null
++++ b/pages/api/affiliate/info.js
+@@ -0,0 +1,309 @@
++/**
++ * GET/POST /api/affiliate/info
++ * 推广与提现中心大盘数据查询与实时汇率缓存端点
++ *
++ * 规格：
++ * 1. 鉴权：支持 Header (Authorization: Bearer <token>) 或 Query/Body 中的 token
++ * 2. 汇率缓存：从 https://open.er-api.com/v6/latest/USD 抓取并缓存 6 小时 (TTL 21600s)，网络故障兜底 7.2
++ * 3. 认证态：根据 Token 校验查询 Central Notion DB，返回脱敏收款信息、余额、提现状态及锁定标志
++ * 4. 公开名片态：无 Token 仅带 code 时，核验专属码是否存在，返回纯公开数据 (不泄露余额与隐私)
++ */
++
++import { verifyServerToken, getNotionClient, getLedgerCache, setLedgerCache, deriveUserCode } from '@/lib/notion-clipper-ledger'
++
++let memoryExchangeRatesCache = {
++  data: null,
++  expiresAt: 0
++}
++
++const EXCHANGE_RATE_TTL_SEC = 6 * 3600 // 6 hours
++
++export function resetExchangeRatesCacheForTest() {
++  memoryExchangeRatesCache = {
++    data: null,
++    expiresAt: 0
++  }
++}
++
++function maskAlipayAccount(account) {
++  if (!account || typeof account !== 'string') return ''
++  const clean = account.trim()
++  if (/^1\d{10}$/.test(clean)) {
++    return `${clean.slice(0, 3)}****${clean.slice(7)}`
++  }
++  if (clean.includes('@')) {
++    const [local, domain] = clean.split('@')
++    const maskedLocal = local.length <= 2 ? `${local[0]}*` : `${local[0]}***${local.slice(-1)}`
++    return `${maskedLocal}@${domain}`
++  }
++  if (clean.length > 6) {
++    return `${clean.slice(0, 3)}****${clean.slice(-3)}`
++  }
++  return clean
++}
++
++function maskRealName(name) {
++  if (!name || typeof name !== 'string') return ''
++  const clean = name.trim()
++  if (clean.length <= 1) return clean
++  if (clean.length === 2) return `${clean[0]}*`
++  if (clean.length === 3) return `${clean[0]}*${clean[2]}`
++  return `${clean[0]}${'*'.repeat(clean.length - 2)}${clean[clean.length - 1]}`
++}
++
++/**
++ * 获取 6 小时缓存的实时汇率，网络超时或异常时兜底 7.2
++ */
++export async function fetchCachedExchangeRates() {
++  const cacheKey = 'cache:exchange_rates:USD'
++  const now = Date.now()
++
++  // 1. 优先读取进程内存缓存
++  if (memoryExchangeRatesCache.data && memoryExchangeRatesCache.expiresAt > now) {
++    return memoryExchangeRatesCache.data
++  }
++
++  // 2. 检查 Redis / Ledger 共享缓存
++  try {
++    const cached = await getLedgerCache(cacheKey)
++    if (cached && (cached.USD_CNY || cached.rates)) {
++      memoryExchangeRatesCache = {
++        data: cached,
++        expiresAt: now + EXCHANGE_RATE_TTL_SEC * 1000
++      }
++      return cached
++    }
++  } catch (_) {}
++
++  // 3. 网络请求 open.er-api.com (带 3 秒超时)
++  try {
++    let controller
++    let timeoutId
++    if (typeof AbortController !== 'undefined') {
++      controller = new AbortController()
++      timeoutId = setTimeout(() => controller.abort(), 3000)
++    }
++
++    const response = await fetch('https://open.er-api.com/v6/latest/USD', {
++      signal: controller ? controller.signal : undefined
++    })
++    if (timeoutId) clearTimeout(timeoutId)
++
++    if (response && response.ok) {
++      const json = await response.json()
++      const rates = json.rates || {}
++      const usdCny = rates.CNY || 7.2
++      const payload = {
++        USD_CNY: usdCny,
++        rates
++      }
++
++      memoryExchangeRatesCache = {
++        data: payload,
++        expiresAt: now + EXCHANGE_RATE_TTL_SEC * 1000
++      }
++
++      try {
++        await setLedgerCache(cacheKey, payload, EXCHANGE_RATE_TTL_SEC)
++      } catch (_) {}
++
++      return payload
++    }
++  } catch (err) {
++    console.warn('[exchange-rates] 获取实时汇率异常，启用兜底 7.2:', err.message)
++  }
++
++  // 4. 降级兜底
++  const fallbackPayload = {
++    USD_CNY: 7.2,
++    fallback: true
++  }
++  return fallbackPayload
++}
++
++export default async function handler(req, res) {
++  res.setHeader('Access-Control-Allow-Origin', '*')
++  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
++  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
++
++  if (req.method === 'OPTIONS') {
++    return res.status(200).end()
++  }
++
++  if (req.method !== 'GET' && req.method !== 'POST') {
++    return res.status(405).json({ ok: false, error: 'Method Not Allowed' })
++  }
++
++  const authHeader = req.headers?.authorization || req.headers?.Authorization || ''
++  let token = ''
++  if (typeof authHeader === 'string') {
++    const match = authHeader.match(/^Bearer\s+(.+)$/i)
++    if (match && match[1]) {
++      token = match[1].trim()
++    }
++  }
++  if (!token) {
++    token = req.query?.token || req.body?.token || ''
++  }
++
++  const queryCode = (req.query?.code || req.body?.code || '').trim()
++
++  if (!token && !queryCode) {
++    return res.status(400).json({ ok: false, error: '缺少专属码或授权凭证' })
++  }
++
++  // 认证态：携带 Token
++  if (token) {
++    const verified = verifyServerToken(token)
++    if (!verified || !verified.valid || !verified.active) {
++      return res.status(401).json({ ok: false, error: '未授权或 Token 无效' })
++    }
++
++    const targetUserId = verified.userId || ''
++    const targetUserCode = (verified.userCode || '').toUpperCase()
++
++    try {
++      const notion = getNotionClient()
++      const databaseId = process.env.NOTION_CLIPPER_DATABASE_ID || process.env.NOTION_TOKEN_DATABASE_ID
++      if (!databaseId) {
++        return res.status(500).json({ ok: false, error: '数据库配置异常' })
++      }
++
++      let filter
++      if (targetUserId) {
++        filter = {
++          property: 'Notion用户ID',
++          rich_text: { equals: targetUserId }
++        }
++      } else if (targetUserCode) {
++        filter = {
++          property: '专属码',
++          title: { equals: targetUserCode }
++        }
++      }
++
++      const queryRes = await notion.databases.query({
++        database_id: databaseId,
++        filter,
++        page_size: 1
++      })
++
++      if (!queryRes.results || queryRes.results.length === 0) {
++        return res.status(400).json({ ok: false, error: '未找到对应用户记录' })
++      }
++
++      const page = queryRes.results[0]
++      const commissionBalance =
++        page.properties?.返佣余额?.number ??
++        page.properties?.Commission_Balance?.number ??
++        0
++      const pendingWithdrawAmount =
++        page.properties?.申请提现金额?.number ??
++        page.properties?.Pending_Withdraw_Amount?.number ??
++        0
++      const withdrawStatus =
++        page.properties?.提现状态?.select?.name ||
++        page.properties?.Withdraw_Status?.select?.name ||
++        ''
++      const isLocked = withdrawStatus === '待打款'
++
++      const rawPassword =
++        page.properties?.提现密码?.rich_text?.[0]?.plain_text ||
++        page.properties?.提现密码?.rich_text?.[0]?.text?.content ||
++        ''
++      const hasPassword = Boolean(rawPassword && rawPassword.trim() !== '')
++
++      const rawAlipay =
++        page.properties?.支付宝账号?.rich_text?.[0]?.plain_text ||
++        page.properties?.支付宝账号?.rich_text?.[0]?.text?.content ||
++        ''
++      const rawRealName =
++        page.properties?.真实姓名?.rich_text?.[0]?.plain_text ||
++        page.properties?.真实姓名?.rich_text?.[0]?.text?.content ||
++        ''
++
++      const boundAlipay = maskAlipayAccount(rawAlipay)
++      const boundRealName = maskRealName(rawRealName)
++
++      let boundWise = null
++      const rawWise =
++        page.properties?.Wise收款信息?.rich_text?.[0]?.plain_text ||
++        page.properties?.Wise收款信息?.rich_text?.[0]?.text?.content ||
++        ''
++      if (rawWise && typeof rawWise === 'string' && rawWise.trim() !== '') {
++        try {
++          boundWise = JSON.parse(rawWise)
++        } catch (_) {
++          boundWise = rawWise
++        }
++      }
++
++      const exchangeRates = await fetchCachedExchangeRates()
++
++      const cleanCode =
++        page.properties?.专属码?.title?.[0]?.plain_text ||
++        page.properties?.专属码?.title?.[0]?.text?.content ||
++        targetUserCode ||
++        (targetUserId ? deriveUserCode(targetUserId) : '')
++
++      const cleanUid =
++        page.properties?.Notion用户ID?.rich_text?.[0]?.plain_text ||
++        page.properties?.Notion用户ID?.rich_text?.[0]?.text?.content ||
++        targetUserId
++
++      return res.status(200).json({
++        ok: true,
++        is_authenticated: true,
++        user_code: cleanCode,
++        user_id: cleanUid,
++        commission_balance: commissionBalance,
++        pending_withdraw_amount: pendingWithdrawAmount,
++        withdraw_status: withdrawStatus,
++        is_locked: isLocked,
++        has_password: hasPassword,
++        bound_alipay: boundAlipay,
++        bound_real_name: boundRealName,
++        bound_wise: boundWise,
++        exchange_rates: exchangeRates
++      })
++    } catch (err) {
++      console.error('[affiliate/info] 查询用户数据异常:', err)
++      return res.status(500).json({ ok: false, error: '查询用户数据失败，请稍后重试' })
++    }
++  }
++
++  // 公开名片态：仅携带 code
++  try {
++    const notion = getNotionClient()
++    const databaseId = process.env.NOTION_CLIPPER_DATABASE_ID || process.env.NOTION_TOKEN_DATABASE_ID
++    if (!databaseId) {
++      return res.status(500).json({ ok: false, error: '数据库配置异常' })
++    }
++
++    const queryRes = await notion.databases.query({
++      database_id: databaseId,
++      filter: {
++        property: '专属码',
++        title: { equals: queryCode }
++      },
++      page_size: 1
++    })
++
++    if (!queryRes.results || queryRes.results.length === 0) {
++      return res.status(404).json({ ok: false, error: '专属码不存在' })
++    }
++
++    const exchangeRates = await fetchCachedExchangeRates()
++
++    return res.status(200).json({
++      ok: true,
++      is_authenticated: false,
++      user_code: queryCode,
++      exists: true,
++      exchange_rates: exchangeRates
++    })
++  } catch (err) {
++    console.error('[affiliate/info] 查询名片数据异常:', err)
++    return res.status(500).json({ ok: false, error: '查询名片数据失败，请稍后重试' })
++  }
++}

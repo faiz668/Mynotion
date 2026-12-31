@@ -1,0 +1,99 @@
+# NotionNext 本地开发热重载 Docker Compose 配置
+#
+# 常用启动方式：
+# 1. 默认主站开发模式 (Starter, 端口 3000):
+#    docker compose -f docker-compose.dev.yml up --build
+#
+# 2. 内容站开发模式 (Way, 端口 3001):
+#    docker compose -f docker-compose.dev.yml --profile way up
+#
+# 3. 双站协同开发模式 (Starter: 3000, Way: 3001):
+#    docker compose -f docker-compose.dev.yml --profile dual up
+#
+# 停止容器：
+#    docker compose -f docker-compose.dev.yml down
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: notionnext-redis-dev
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+
+  app:
+    image: notionnext-app:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: notionnext-dev
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false
+      - path: .env.local
+        required: false
+    environment:
+      - NODE_ENV=development
+      - HOSTNAME=0.0.0.0
+      - PORT=3000
+      - REDIS_URL=redis://redis:6379
+      - PATH=/app/node_modules/.bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      # 开启 Watchpack 轮询模式，确保 Windows / WSL2 跨文件系统修改时 100% 触发热重载 (Fast Refresh)
+      - WATCHPACK_POLLING=true
+      - CHOKIDAR_USEPOLLING=true
+      - NEXT_PUBLIC_THEME=${NEXT_PUBLIC_THEME:-starter}
+      - NOTION_PAGE_ID=${NOTION_PAGE_ID:-86f4f4cfc8e28204962a81fbd8aa8916}
+      - NEXT_DIST_DIR=.next-starter
+    volumes:
+      # 挂载宿主机代码，代码修改实时同步到容器
+      - .:/app
+      # 匿名卷隔离，防止容器与宿主机的 node_modules 及构建缓存冲突
+      - /app/node_modules
+      - /app/.next
+      - /app/.next-starter
+    command: pnpm dev:starter
+    depends_on:
+      - redis
+
+  # 双站协同开发模式 - way (heo 主题) 内容站
+  way:
+    image: notionnext-app:latest
+    profiles: ["way", "dual"]
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: notionnext-way-dev
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    env_file:
+      - path: .env
+        required: false
+      - path: .env.local
+        required: false
+    environment:
+      - NODE_ENV=development
+      - HOSTNAME=0.0.0.0
+      - PORT=3001
+      - REDIS_URL=redis://redis:6379
+      - PATH=/app/node_modules/.bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      - WATCHPACK_POLLING=true
+      - CHOKIDAR_USEPOLLING=true
+      - NEXT_PUBLIC_THEME=heo
+      - NEXT_PUBLIC_SITE_ROLE=content
+      - NEXT_PUBLIC_SITE_URL=http://localhost:3001
+      - NEXT_PUBLIC_LINK=http://localhost:3001
+      - NEXT_PUBLIC_CONTENT_SITE_URL=http://localhost:3001
+      - NOTION_PAGE_ID=${NOTION_PAGE_ID:-86f4f4cfc8e28204962a81fbd8aa8916}
+      - NEXT_DIST_DIR=.next-heo
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/.next-heo
+    command: pnpm dev:way
+    depends_on:
+      - redis
+

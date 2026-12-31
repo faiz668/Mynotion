@@ -1,0 +1,185 @@
+diff --git a/__tests__/pages/api/affiliate/withdraw.test.js b/__tests__/pages/api/affiliate/withdraw.test.js
+index c17c2a09a..846dba329 100644
+--- a/__tests__/pages/api/affiliate/withdraw.test.js
++++ b/__tests__/pages/api/affiliate/withdraw.test.js
+@@ -31,6 +31,23 @@ describe('POST /api/affiliate/withdraw', () => {
+     jest.clearAllMocks()
+   })
+ 
++  it('handles OPTIONS request with CORS headers', async () => {
++    req.method = 'OPTIONS'
++    await handler(req, res)
++    expect(res.setHeader).toHaveBeenCalledWith('Access-Control-Allow-Origin', '*')
++    expect(res.setHeader).toHaveBeenCalledWith('Access-Control-Allow-Methods', 'POST, OPTIONS')
++    expect(res.setHeader).toHaveBeenCalledWith('Access-Control-Allow-Headers', 'Content-Type, Authorization')
++    expect(res.status).toHaveBeenCalledWith(200)
++    expect(res.end).toHaveBeenCalled()
++  })
++
++  it('rejects non-POST methods with 405', async () => {
++    req.method = 'GET'
++    await handler(req, res)
++    expect(res.status).toHaveBeenCalledWith(405)
++    expect(res.json).toHaveBeenCalledWith({ ok: false, error: 'Method Not Allowed' })
++  })
++
+   it('rejects missing Authorization header with 401', async () => {
+     req.headers = {}
+     await handler(req, res)
+@@ -38,7 +55,7 @@ describe('POST /api/affiliate/withdraw', () => {
+     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ ok: false, error: '未授权或 Token 无效' }))
+   })
+ 
+-  it('submits withdrawal successfully with amount and bound account', async () => {
++  it('submits Alipay withdrawal successfully with default payout_type', async () => {
+     applyWithdrawalUser.mockResolvedValueOnce({
+       ok: true,
+       message: '提现申请已提交，预计 5 个工作日内审核打款',
+@@ -49,8 +66,10 @@ describe('POST /api/affiliate/withdraw', () => {
+     expect(applyWithdrawalUser).toHaveBeenCalledWith({
+       userId: '27dd872b-5e9a-4c8f-9a1b-3c4d5e6f7a8b',
+       userCode: 'ONE-8B9C0D',
++      payoutType: 'alipay',
+       alipayAccount: '13800138000',
+       realName: '张三',
++      wiseInfo: undefined,
+       amount: 100,
+       token: 'LIC2.mock.signature'
+     })
+@@ -63,6 +82,65 @@ describe('POST /api/affiliate/withdraw', () => {
+     )
+   })
+ 
++  it('submits Wise withdrawal successfully with wise_info and payout_type=wise', async () => {
++    req.body = {
++      user_id: '27dd872b-5e9a-4c8f-9a1b-3c4d5e6f7a8b',
++      user_code: 'ONE-8B9C0D',
++      payout_type: 'wise',
++      wise_info: {
++        recipient_email: 'alex@example.com',
++        account_holder_name: 'Alex Mercer',
++        currency: 'USD'
++      },
++      amount: 200
++    }
++
++    applyWithdrawalUser.mockResolvedValueOnce({
++      ok: true,
++      message: '提现申请已提交，预计 5 个工作日内审核打款',
++      withdraw_amount: 200
++    })
++
++    await handler(req, res)
++    expect(applyWithdrawalUser).toHaveBeenCalledWith({
++      userId: '27dd872b-5e9a-4c8f-9a1b-3c4d5e6f7a8b',
++      userCode: 'ONE-8B9C0D',
++      payoutType: 'wise',
++      alipayAccount: undefined,
++      realName: undefined,
++      wiseInfo: {
++        recipient_email: 'alex@example.com',
++        account_holder_name: 'Alex Mercer',
++        currency: 'USD'
++      },
++      amount: 200,
++      token: 'LIC2.mock.signature'
++    })
++    expect(res.status).toHaveBeenCalledWith(200)
++    expect(res.json).toHaveBeenCalledWith(
++      expect.objectContaining({
++        ok: true,
++        message: expect.stringContaining('5 个工作日内审核打款')
++      })
++    )
++  })
++
++  it('handles mutex status error when a pending withdrawal exists', async () => {
++    applyWithdrawalUser.mockResolvedValueOnce({
++      ok: false,
++      error: '当前已有提现申请正在处理中，打款完成后方可发起下一笔'
++    })
++
++    await handler(req, res)
++    expect(res.status).toHaveBeenCalledWith(400)
++    expect(res.json).toHaveBeenCalledWith(
++      expect.objectContaining({
++        ok: false,
++        error: '当前已有提现申请正在处理中，打款完成后方可发起下一笔'
++      })
++    )
++  })
++
+   it('handles business errors from applyWithdrawalUser', async () => {
+     applyWithdrawalUser.mockResolvedValueOnce({
+       ok: false,
+@@ -78,4 +156,31 @@ describe('POST /api/affiliate/withdraw', () => {
+       })
+     )
+   })
++
++  it('handles unauthorized error from applyWithdrawalUser with 401', async () => {
++    applyWithdrawalUser.mockResolvedValueOnce({
++      ok: false,
++      error: '未授权或 Token 无效'
++    })
++
++    await handler(req, res)
++    expect(res.status).toHaveBeenCalledWith(401)
++    expect(res.json).toHaveBeenCalledWith(
++      expect.objectContaining({
++        ok: false,
++        error: '未授权或 Token 无效'
++      })
++    )
++  })
++
++  it('handles server exceptions with 500', async () => {
++    applyWithdrawalUser.mockRejectedValueOnce(new Error('Database error'))
++
++    await handler(req, res)
++    expect(res.status).toHaveBeenCalledWith(500)
++    expect(res.json).toHaveBeenCalledWith({
++      ok: false,
++      error: 'Database error'
++    })
++  })
+ })
+diff --git a/pages/api/affiliate/withdraw.js b/pages/api/affiliate/withdraw.js
+index 55a8c4231..3a0d15369 100644
+--- a/pages/api/affiliate/withdraw.js
++++ b/pages/api/affiliate/withdraw.js
+@@ -5,7 +5,7 @@ import { applyWithdrawalUser } from '@/lib/notion-clipper-ledger'
+  * POST /api/affiliate/withdraw
+  *
+  * Headers: Authorization: Bearer <Ed25519_Token>
+- * Body: { user_id, user_code, alipay_account, real_name }
++ * Body: { user_id, user_code, payout_type, alipay_account, real_name, wise_info, amount }
+  */
+ export default async function handler(req, res) {
+   res.setHeader('Access-Control-Allow-Origin', '*')
+@@ -33,14 +33,24 @@ export default async function handler(req, res) {
+     return res.status(401).json({ ok: false, error: '未授权或 Token 无效' })
+   }
+ 
+-  const { user_id, user_code, alipay_account, real_name, amount } = req.body || {}
++  const {
++    user_id,
++    user_code,
++    payout_type = 'alipay',
++    alipay_account,
++    real_name,
++    wise_info,
++    amount
++  } = req.body || {}
+ 
+   try {
+     const result = await applyWithdrawalUser({
+       userId: user_id,
+       userCode: user_code,
++      payoutType: payout_type || 'alipay',
+       alipayAccount: alipay_account,
+       realName: real_name,
++      wiseInfo: wise_info,
+       amount,
+       token
+     })

@@ -1,0 +1,105 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.js
+
+# testing
+/coverage
+/test-results
+
+# next.js
+.next/
+.next-*/
+.next-*
+/out/
+
+# vitepress (docs site)
+.vitepress/cache
+.vitepress/dist
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# local env files
+.env.local
+.env.docs.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env
+.env.production
+.vercel-existing.env
+
+# vercel
+.vercel
+
+# EdgeOne local build output (keep .edgeone/project.json)
+/.edgeone/cloud-functions/
+/.edgeone/edge-functions/
+
+# dev
+/data.json
+/pnpm-lock.yaml
+.idea
+.vscode
+
+
+# sitemap
+/public/robots.txt
+/public/sitemap.xml
+/public/rss/*
+/sitemap.xml
+
+# yarn
+package-lock.json
+# yarn.lock
+
+.notion-api-lock
+.notion-api-lock.state
+.tmp/
+.perf/
+/.artifacts/
+tsconfig.tsbuildinfo
+webpack-internal:/
+
+# project files
+CLAUDE.md
+PROJECT_INDEX.json
+PROJECT_INDEX.md
+
+# superpowers skill working dir (task briefs, progress ledger, workflow scripts)
+/.sdd/
+
+# isolated feature worktrees
+/.worktrees/
+
+# local Codex desktop/MCP configuration
+/.codex/
+
+# local Claude tooling and temporary Notion audit helpers
+/.claude/
+/parse_all.py
+/parse_config.py
+
+# 设计与计划文档（含敏感信息：API token 等），不入 git
+/docs/superpowers/
+
+# 支付功能死信文件（失败订单兜底，运行时生成）
+/lib/orders-failed.json
+deploy/backups/
+node_modules.stale-pnpm/
+node_modules/
+.next*/
+.env.local
+.env.production

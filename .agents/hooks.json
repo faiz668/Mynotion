@@ -1,0 +1,23 @@
+{
+  "auto-git-commit": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 /home/morav/myblog/NotionNext/.agents/scripts/auto_commit.py",
+        "timeout": 30
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "replace_file_content|multi_replace_file_content|write_to_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 /home/morav/myblog/NotionNext/.agents/scripts/auto_commit.py",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

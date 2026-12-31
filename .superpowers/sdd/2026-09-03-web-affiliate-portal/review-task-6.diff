@@ -1,0 +1,2435 @@
+diff --git a/__tests__/pages/affiliate.test.js b/__tests__/pages/affiliate.test.js
+new file mode 100644
+index 000000000..cae01802f
+--- /dev/null
++++ b/__tests__/pages/affiliate.test.js
+@@ -0,0 +1,204 @@
++import React from 'react'
++import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
++import '@testing-library/jest-dom'
++import AffiliatePage from '@/pages/affiliate'
++
++let mockQuery = {}
++jest.mock('next/router', () => ({
++  useRouter: () => ({
++    query: mockQuery,
++    isReady: true,
++    pathname: '/affiliate',
++    search: ''
++  })
++}))
++
++describe('pages/affiliate.js Standalone Affiliate & Withdrawal Portal', () => {
++  let replaceStateSpy
++
++  beforeEach(() => {
++    mockQuery = {}
++    global.fetch = jest.fn()
++    replaceStateSpy = jest.spyOn(window.history, 'replaceState').mockImplementation(() => {})
++    sessionStorage.clear()
++    localStorage.clear()
++    jest.clearAllMocks()
++  })
++
++  afterEach(() => {
++    replaceStateSpy.mockRestore()
++  })
++
++  test('1. Public Card Mode: renders public card and inviter referral code when unauthenticated', async () => {
++    mockQuery = { code: 'ONE-8B9C0D2E' }
++    global.fetch.mockResolvedValueOnce({
++      ok: true,
++      json: async () => ({
++        ok: true,
++        is_authenticated: false,
++        user_code: 'ONE-8B9C0D2E',
++        exists: true,
++        exchange_rates: { USD_CNY: 7.2 }
++      })
++    })
++
++    render(<AffiliatePage />)
++
++    await waitFor(() => {
++      expect(screen.getByText(/加入 Notion 智能剪藏/i)).toBeInTheDocument()
++      expect(screen.getByText(/ONE-8B9C0D2E/i)).toBeInTheDocument()
++      expect(screen.getByRole('button', { name: /推荐人登录/i })).toBeInTheDocument()
++    })
++  })
++
++  test('2. Token in SessionStorage: loads authenticated dashboard with balance and FX', async () => {
++    sessionStorage.setItem('clipper_affiliate_token', 'LIC2.valid.mock.token')
++
++    global.fetch.mockResolvedValueOnce({
++      ok: true,
++      json: async () => ({
++        ok: true,
++        is_authenticated: true,
++        user_code: 'ONE-8B9C0D2E',
++        user_id: '27dd872b-5e9a-4c8f-9a1b-3c4d5e6f7a8b',
++        commission_balance: 150.0,
++        pending_withdraw_amount: 0,
++        withdraw_status: '',
++        is_locked: false,
++        has_password: true,
++        bound_alipay: '138****0000',
++        bound_real_name: '张*三',
++        exchange_rates: { USD_CNY: 7.2 }
++      })
++    })
++
++    render(<AffiliatePage />)
++
++    await waitFor(() => {
++      expect(screen.getByText(/我的推广收益大盘/i)).toBeInTheDocument()
++      expect(screen.getAllByText(/\$150\.00/i).length).toBeGreaterThan(0)
++      expect(screen.getByText(/≈ ¥1080.00/i)).toBeInTheDocument()
++    })
++  })
++
++  test('3. Option A Initial Password Setup Modal: pops up automatically when has_password is false', async () => {
++    sessionStorage.setItem('clipper_affiliate_token', 'LIC2.valid.token')
++
++    global.fetch.mockResolvedValueOnce({
++      ok: true,
++      json: async () => ({
++        ok: true,
++        is_authenticated: true,
++        user_code: 'ONE-8B9C0D2E',
++        user_id: '27dd872b-5e9a-4c8f-9a1b-3c4d5e6f7a8b',
++        commission_balance: 50.0,
++        pending_withdraw_amount: 0,
++        withdraw_status: '',
++        is_locked: false,
++        has_password: false,
++        exchange_rates: { USD_CNY: 7.2 }
++      })
++    })
++
++    render(<AffiliatePage />)
++
++    await waitFor(() => {
++      expect(screen.getByRole('heading', { name: /设置提现安全密码/i })).toBeInTheDocument()
++      expect(screen.getByRole('button', { name: /确认完成设置/i })).toBeInTheDocument()
++    })
++  })
++
++  test('4. Region Capsule Switcher: switches between Alipay and Wise panels and remembers choice', async () => {
++    sessionStorage.setItem('clipper_affiliate_token', 'LIC2.valid.token')
++
++    global.fetch.mockResolvedValueOnce({
++      ok: true,
++      json: async () => ({
++        ok: true,
++        is_authenticated: true,
++        user_code: 'ONE-8B9C0D2E',
++        user_id: '27dd872b-5e9a-4c8f-9a1b-3c4d5e6f7a8b',
++        commission_balance: 80.0,
++        pending_withdraw_amount: 0,
++        withdraw_status: '',
++        is_locked: false,
++        has_password: true,
++        bound_alipay: '138****0000',
++        bound_real_name: '张*三',
++        exchange_rates: { USD_CNY: 7.2 }
++      })
++    })
++
++    render(<AffiliatePage />)
++
++    await waitFor(() => {
++      expect(screen.getByText(/收款支付宝绑定/i)).toBeInTheDocument()
++    })
++
++    // Switch to Wise mode via top capsule switcher
++    const wiseBtn = screen.getByRole('button', { name: /Wise 国际打款/i })
++    await act(async () => {
++      fireEvent.click(wiseBtn)
++    })
++
++    expect(screen.getByText(/Wise 跨国清算信息/i)).toBeInTheDocument()
++    expect(localStorage.getItem('clipper_affiliate_region')).toBe('wise')
++  })
++
++  test('5. Single Pending Mutex Lock: disables withdraw button and shows amber status when withdraw_status is 待打款', async () => {
++    sessionStorage.setItem('clipper_affiliate_token', 'LIC2.valid.token')
++
++    global.fetch.mockResolvedValueOnce({
++      ok: true,
++      json: async () => ({
++        ok: true,
++        is_authenticated: true,
++        user_code: 'ONE-8B9C0D2E',
++        user_id: '27dd872b-5e9a-4c8f-9a1b-3c4d5e6f7a8b',
++        commission_balance: 70.0,
++        pending_withdraw_amount: 50.0,
++        withdraw_status: '待打款',
++        is_locked: true,
++        has_password: true,
++        bound_alipay: '138****0000',
++        bound_real_name: '张*三',
++        exchange_rates: { USD_CNY: 7.2 }
++      })
++    })
++
++    render(<AffiliatePage />)
++
++    await waitFor(() => {
++      expect(screen.getByText(/审核打款中，完成后可发起下一笔/i)).toBeInTheDocument()
++      expect(screen.getByText(/正在审核打款：\$50.00 USD/i)).toBeInTheDocument()
++    })
++  })
++
++  test('6. Official Disclaimer: renders full legal disclaimer text', async () => {
++    sessionStorage.setItem('clipper_affiliate_token', 'LIC2.valid.token')
++
++    global.fetch.mockResolvedValueOnce({
++      ok: true,
++      json: async () => ({
++        ok: true,
++        is_authenticated: true,
++        user_code: 'ONE-8B9C0D2E',
++        user_id: '27dd872b-5e9a-4c8f-9a1b-3c4d5e6f7a8b',
++        commission_balance: 60.0,
++        pending_withdraw_amount: 0,
++        withdraw_status: '',
++        is_locked: false,
++        has_password: true,
++        exchange_rates: { USD_CNY: 7.2 }
++      })
++    })
++
++    render(<AffiliatePage />)
++
++    await waitFor(() => {
++      expect(
++        screen.getByText(/USD为全局唯一核算本币。金额仅为申请时根据公开市场汇率计算的参考预估/i)
++      ).toBeInTheDocument()
++    })
++  })
++})
+diff --git a/pages/affiliate.js b/pages/affiliate.js
+new file mode 100644
+index 000000000..f27f1024f
+--- /dev/null
++++ b/pages/affiliate.js
+@@ -0,0 +1,2219 @@
++import React, { useState, useEffect, useRef, useMemo } from 'react'
++import Head from 'next/head'
++import Link from 'next/link'
++import { useRouter } from 'next/router'
++import {
++  IconShieldCheck,
++  IconBuildingBank,
++  IconCreditCard,
++  IconLock,
++  IconEye,
++  IconEyeOff,
++  IconCopy,
++  IconCheck,
++  IconAlertTriangle,
++  IconAlertCircle,
++  IconWorld,
++  IconArrowRight,
++  IconRefresh,
++  IconLoader2,
++  IconSparkles,
++  IconUser,
++  IconMail,
++  IconKey,
++  IconClock,
++  IconInfoCircle,
++  IconChevronDown,
++  IconX,
++  IconLogout,
++  IconWallet,
++  IconCoins,
++  IconCash
++} from '@tabler/icons-react'
++import {
++  validateIBAN,
++  validateUSRoutingNumber,
++  validateUKSortCode,
++  validateAUBSB
++} from '@/lib/bankValidators'
++
++export default function AffiliatePage() {
++  const router = useRouter()
++  const { isReady, query } = router
++
++  // ==========================================
++  // 1. 核心状态与路由参数
++  // ==========================================
++  const [token, setToken] = useState('')
++  const [loading, setLoading] = useState(true)
++  const [authData, setAuthData] = useState(null)
++  const [publicData, setPublicData] = useState(null)
++  const [toastMessage, setToastMessage] = useState(null) // { type: 'success' | 'error' | 'info', text: string }
++
++  // 区域模式：'alipay' (中国大陆支付宝) | 'wise' (国际海外Wise)
++  const [region, setRegion] = useState('alipay')
++  const [showRegionModal, setShowRegionModal] = useState(false)
++
++  // 弹窗状态
++  const [showInitPwdModal, setShowInitPwdModal] = useState(false)
++  const [showLoginModal, setShowLoginModal] = useState(false)
++  const [showChangePwdModal, setShowChangePwdModal] = useState(false)
++  const [showRebindAlipayModal, setShowRebindAlipayModal] = useState(false)
++
++  // 提现金额输入
++  const [withdrawAmount, setWithdrawAmount] = useState('')
++  const [withdrawSubmitting, setWithdrawSubmitting] = useState(false)
++
++  // 支付宝绑定表单 (首绑)
++  const [alipayAccountInput, setAlipayAccountInput] = useState('')
++  const [realNameInput, setRealNameInput] = useState('')
++  const [bindAlipaySubmitting, setBindAlipaySubmitting] = useState(false)
++
++  // 支付宝换绑表单
++  const [rebindAlipayAccount, setRebindAlipayAccount] = useState('')
++  const [rebindRealName, setRebindRealName] = useState('')
++  const [rebindVerifyCode, setRebindVerifyCode] = useState('')
++  const [rebindCooldown, setRebindCooldown] = useState(0)
++  const [rebindSendingOtp, setRebindSendingOtp] = useState(false)
++  const [rebindSubmitting, setRebindSubmitting] = useState(false)
++
++  // 初始密码设置表单
++  const [initPassword, setInitPassword] = useState('')
++  const [initConfirmPassword, setInitConfirmPassword] = useState('')
++  const [showInitPwd, setShowInitPwd] = useState(false)
++  const [initPwdSubmitting, setInitPwdSubmitting] = useState(false)
++
++  // 推荐人登录表单
++  const [loginEmail, setLoginEmail] = useState('')
++  const [loginUserCode, setLoginUserCode] = useState('')
++  const [loginPassword, setLoginPassword] = useState('')
++  const [showLoginPwd, setShowLoginPwd] = useState(false)
++  const [loginSubmitting, setLoginSubmitting] = useState(false)
++
++  // 渐进式改密表单
++  const [pwdStep, setPwdStep] = useState('normal') // 'normal' | 'otp'
++  const [oldPassword, setOldPassword] = useState('')
++  const [newPassword, setNewPassword] = useState('')
++  const [confirmNewPassword, setConfirmNewPassword] = useState('')
++  const [showOldPwd, setShowOldPwd] = useState(false)
++  const [showNewPwd, setShowNewPwd] = useState(false)
++  const [pwdOtpCode, setPwdOtpCode] = useState('')
++  const [pwdOtpCooldown, setPwdOtpCooldown] = useState(0)
++  const [pwdSendingOtp, setPwdSendingOtp] = useState(false)
++  const [pwdSubmitting, setPwdSubmitting] = useState(false)
++  const [pwdErrorCount, setPwdErrorCount] = useState(0)
++
++  // Wise 级联表单
++  const [wiseRecipientName, setWiseRecipientName] = useState('')
++  const [wiseEmail, setWiseEmail] = useState('')
++  const [wiseCountry, setWiseCountry] = useState('EU') // EU | US | GB | AU | CA | OTHER
++  const [wiseDetails, setWiseDetails] = useState({
++    iban: '',
++    routing_number: '',
++    account_number: '',
++    account_type: 'checking',
++    street_address: '',
++    city: '',
++    state: '',
++    postal_code: '',
++    sort_code: '',
++    bsb: '',
++    transit_number: '',
++    institution_number: '',
++    swift_code: '',
++    bank_name: ''
++  })
++
++  // 复制提示状态
++  const [copiedLink, setCopiedLink] = useState(false)
++
++  const showToast = (text, type = 'success') => {
++    setToastMessage({ text, type })
++    setTimeout(() => {
++      setToastMessage(null)
++    }, 4000)
++  }
++
++  // ==========================================
++  // 2. Hash Token 清洗与初始化加载
++  // ==========================================
++  useEffect(() => {
++    if (!isReady) return
++
++    let activeToken = ''
++
++    // 1. 抓取并擦除 URL 锚点中的 token
++    if (typeof window !== 'undefined') {
++      if (window.location.hash) {
++        const hash = window.location.hash.substring(1)
++        const params = new URLSearchParams(hash)
++        const hashToken = params.get('token')
++        if (hashToken) {
++          activeToken = hashToken
++          try {
++            sessionStorage.setItem('clipper_affiliate_token', hashToken)
++          } catch (_) {}
++          window.history.replaceState(null, '', window.location.pathname + window.location.search)
++        }
++      }
++
++      if (!activeToken) {
++        try {
++          activeToken =
++            sessionStorage.getItem('clipper_affiliate_token') ||
++            (typeof query.token === 'string' ? query.token : '') ||
++            ''
++        } catch (_) {}
++      }
++
++      // 2. 读取地域偏好
++      try {
++        const savedRegion = localStorage.getItem('clipper_affiliate_region')
++        if (savedRegion === 'wise' || savedRegion === 'alipay') {
++          setRegion(savedRegion)
++        } else {
++          setShowRegionModal(true)
++        }
++      } catch (_) {}
++    }
++
++    setToken(activeToken)
++    loadAffiliateData(activeToken)
++  }, [isReady, query])
++
++  // 验证码倒计时处理
++  useEffect(() => {
++    if (rebindCooldown <= 0) return
++    const timer = setInterval(() => {
++      setRebindCooldown((prev) => (prev > 0 ? prev - 1 : 0))
++    }, 1000)
++    return () => clearInterval(timer)
++  }, [rebindCooldown])
++
++  useEffect(() => {
++    if (pwdOtpCooldown <= 0) return
++    const timer = setInterval(() => {
++      setPwdOtpCooldown((prev) => (prev > 0 ? prev - 1 : 0))
++    }, 1000)
++    return () => clearInterval(timer)
++  }, [pwdOtpCooldown])
++
++  // ==========================================
++  // 3. 数据拉取 (认证大盘 vs 公开名片)
++  // ==========================================
++  const loadAffiliateData = async (currentToken) => {
++    setLoading(true)
++    const codeParam = (query.code || query.ref || query.invite_code || '').toString().trim()
++
++    try {
++      let url = '/api/affiliate/info'
++      const headers = { 'Content-Type': 'application/json' }
++
++      if (currentToken) {
++        headers['Authorization'] = `Bearer ${currentToken}`
++      } else if (codeParam) {
++        url += `?code=${encodeURIComponent(codeParam)}`
++      }
++
++      const res = await fetch(url, { headers })
++      const data = await res.json()
++
++      if (res.ok && data.ok) {
++        if (data.is_authenticated) {
++          setAuthData(data)
++          setPublicData(null)
++          // 若初次通过 Token 进入且尚未设置密码，自动弹出方案 A 密码设置弹窗
++          if (data.has_password === false) {
++            setShowInitPwdModal(true)
++          }
++          // 默认填入已绑定信息
++          if (data.bound_wise && typeof data.bound_wise === 'object') {
++            if (data.bound_wise.recipient_name) setWiseRecipientName(data.bound_wise.recipient_name)
++            if (data.bound_wise.email) setWiseEmail(data.bound_wise.email)
++            if (data.bound_wise.country) setWiseCountry(data.bound_wise.country)
++            if (data.bound_wise.details) setWiseDetails((prev) => ({ ...prev, ...data.bound_wise.details }))
++          }
++        } else {
++          setPublicData(data)
++          setAuthData(null)
++        }
++      } else {
++        // Token 失效，清理并降级
++        if (currentToken) {
++          try {
++            sessionStorage.removeItem('clipper_affiliate_token')
++          } catch (_) {}
++          setToken('')
++        }
++        if (codeParam) {
++          setPublicData({ user_code: codeParam, exists: true })
++        }
++      }
++    } catch (err) {
++      console.error('[AffiliatePage] 加载数据失败:', err)
++      if (codeParam) {
++        setPublicData({ user_code: codeParam, exists: true })
++      }
++    } finally {
++      setLoading(false)
++    }
++  }
++
++  // ==========================================
++  // 4. 汇率与金额计算
++  // ==========================================
++  const usdRate = useMemo(() => {
++    const rates = authData?.exchange_rates || publicData?.exchange_rates || {}
++    const r = parseFloat(rates.USD_CNY || rates.rates?.CNY)
++    return !isNaN(r) && r > 0 ? r : 7.2
++  }, [authData, publicData])
++
++  const currentBalance = useMemo(() => {
++    return authData?.commission_balance || 0
++  }, [authData])
++
++  const pendingAmount = useMemo(() => {
++    return authData?.pending_withdraw_amount || 0
++  }, [authData])
++
++  const isLocked = useMemo(() => {
++    return Boolean(authData?.is_locked || authData?.withdraw_status === '待打款')
++  }, [authData])
++
++  const estimatedCnyBalance = useMemo(() => {
++    return (currentBalance * usdRate).toFixed(2)
++  }, [currentBalance, usdRate])
++
++  const estimatedWithdrawCny = useMemo(() => {
++    const amt = parseFloat(withdrawAmount)
++    if (isNaN(amt) || amt <= 0) return '0.00'
++    return (amt * usdRate).toFixed(2)
++  }, [withdrawAmount, usdRate])
++
++  // ==========================================
++  // 5. 区域切换
++  // ==========================================
++  const handleSelectRegion = (r) => {
++    setRegion(r)
++    try {
++      localStorage.setItem('clipper_affiliate_region', r)
++    } catch (_) {}
++    setShowRegionModal(false)
++  }
++
++  // ==========================================
++  // 6. 提现申请提交 (Alipay & Wise)
++  // ==========================================
++  const handleApplyWithdrawal = async (payoutType) => {
++    const amt = parseFloat(withdrawAmount)
++    if (isNaN(amt) || amt < 30) {
++      showToast('提现金额未达最低起提门槛 $30.00 USD', 'error')
++      return
++    }
++    if (amt > currentBalance) {
++      showToast('提现金额不能超过当前可用余额', 'error')
++      return
++    }
++    if (isLocked) {
++      showToast('当前已有提现申请正在处理中，打款完成后方可发起下一笔', 'error')
++      return
++    }
++
++    setWithdrawSubmitting(true)
++
++    try {
++      let payload = {
++        user_id: authData?.user_id,
++        user_code: authData?.user_code,
++        payout_type: payoutType,
++        amount: amt
++      }
++
++      if (payoutType === 'alipay') {
++        if (!authData?.bound_alipay && (!alipayAccountInput || !realNameInput)) {
++          showToast('请先绑定收款支付宝账号与真实姓名', 'error')
++          setWithdrawSubmitting(false)
++          return
++        }
++        payload.alipay_account = alipayAccountInput || authData?.bound_alipay
++        payload.real_name = realNameInput || authData?.bound_real_name
++      } else if (payoutType === 'wise') {
++        if (!wiseRecipientName.trim() || !wiseEmail.trim()) {
++          showToast('请填写 Wise 收款人英文全名与通知邮箱', 'error')
++          setWithdrawSubmitting(false)
++          return
++        }
++
++        // 银行校验
++        if (wiseCountry === 'EU') {
++          const check = validateIBAN(wiseDetails.iban)
++          if (!check.valid) {
++            showToast(check.error || '欧洲 IBAN 格式或校验码不正确', 'error')
++            setWithdrawSubmitting(false)
++            return
++          }
++        } else if (wiseCountry === 'US') {
++          const check = validateUSRoutingNumber(wiseDetails.routing_number)
++          if (!check.valid) {
++            showToast(check.error || '美国 9 位 Routing Number 校验未通过', 'error')
++            setWithdrawSubmitting(false)
++            return
++          }
++          if (!wiseDetails.account_number.trim()) {
++            showToast('请输入美国银行账户号 (Account Number)', 'error')
++            setWithdrawSubmitting(false)
++            return
++          }
++        } else if (wiseCountry === 'GB') {
++          const check = validateUKSortCode(wiseDetails.sort_code)
++          if (!check.valid) {
++            showToast(check.error || '英国 6 位 Sort Code 格式不正确', 'error')
++            setWithdrawSubmitting(false)
++            return
++          }
++        } else if (wiseCountry === 'AU') {
++          const check = validateAUBSB(wiseDetails.bsb)
++          if (!check.valid) {
++            showToast(check.error || '澳大利亚 6 位 BSB 格式不正确', 'error')
++            setWithdrawSubmitting(false)
++            return
++          }
++        }
++
++        payload.wise_info = {
++          recipient_name: wiseRecipientName.trim(),
++          email: wiseEmail.trim(),
++          country: wiseCountry,
++          currency:
++            wiseCountry === 'EU'
++              ? 'EUR'
++              : wiseCountry === 'US'
++                ? 'USD'
++                : wiseCountry === 'GB'
++                  ? 'GBP'
++                  : wiseCountry === 'AU'
++                    ? 'AUD'
++                    : wiseCountry === 'CA'
++                      ? 'CAD'
++                      : 'USD',
++          details: wiseDetails
++        }
++      }
++
++      const res = await fetch('/api/affiliate/withdraw', {
++        method: 'POST',
++        headers: {
++          'Content-Type': 'application/json',
++          Authorization: `Bearer ${token}`
++        },
++        body: JSON.stringify(payload)
++      })
++
++      const data = await res.json()
++      if (!res.ok || !data.ok) {
++        throw new Error(data.error || '提现申请提交失败')
++      }
++
++      showToast('🎉 提现申请已成功提交，预计 5 个工作日内打款！', 'success')
++      setWithdrawAmount('')
++      // 刷新最新数据
++      loadAffiliateData(token)
++    } catch (err) {
++      showToast(err.message || '网络繁忙，请稍后重试', 'error')
++    } finally {
++      setWithdrawSubmitting(false)
++    }
++  }
++
++  // ==========================================
++  // 7. 支付宝初次绑定与换绑
++  // ==========================================
++  const handleBindAlipay = async () => {
++    if (!alipayAccountInput.trim() || !realNameInput.trim()) {
++      showToast('请输入支付宝账号与真实姓名', 'error')
++      return
++    }
++
++    setBindAlipaySubmitting(true)
++    try {
++      const res = await fetch('/api/affiliate/bind-alipay', {
++        method: 'POST',
++        headers: {
++          'Content-Type': 'application/json',
++          Authorization: `Bearer ${token}`
++        },
++        body: JSON.stringify({
++          user_id: authData?.user_id,
++          alipay_account: alipayAccountInput.trim(),
++          real_name: realNameInput.trim()
++        })
++      })
++
++      const data = await res.json()
++      if (!res.ok || !data.ok) {
++        throw new Error(data.error || '绑定失败')
++      }
++
++      showToast('✅ 支付宝账号绑定成功！', 'success')
++      setAlipayAccountInput('')
++      setRealNameInput('')
++      loadAffiliateData(token)
++    } catch (err) {
++      showToast(err.message || '网络繁忙，请稍后重试', 'error')
++    } finally {
++      setBindAlipaySubmitting(false)
++    }
++  }
++
++  const handleSendRebindOtp = async () => {
++    if (rebindCooldown > 0 || rebindSendingOtp) return
++    setRebindSendingOtp(true)
++
++    try {
++      const res = await fetch('/api/affiliate/send-verify-code', {
++        method: 'POST',
++        headers: {
++          'Content-Type': 'application/json',
++          Authorization: `Bearer ${token}`
++        },
++        body: JSON.stringify({ user_id: authData?.user_id })
++      })
++
++      const data = await res.json()
++      if (!res.ok || !data.ok) {
++        throw new Error(data.error || '验证码发送失败')
++      }
++
++      showToast('📩 验证码已发送至您的 Notion 注册邮箱', 'success')
++      setRebindCooldown(60)
++    } catch (err) {
++      showToast(err.message || '发送验证码失败', 'error')
++    } finally {
++      setRebindSendingOtp(false)
++    }
++  }
++
++  const handleRebindAlipaySubmit = async () => {
++    if (!rebindAlipayAccount.trim() || !rebindRealName.trim() || !rebindVerifyCode.trim()) {
++      showToast('请完整填写新支付宝账号、真实姓名与邮箱验证码', 'error')
++      return
++    }
++
++    setRebindSubmitting(true)
++    try {
++      const res = await fetch('/api/affiliate/bind-alipay', {
++        method: 'POST',
++        headers: {
++          'Content-Type': 'application/json',
++          Authorization: `Bearer ${token}`
++        },
++        body: JSON.stringify({
++          user_id: authData?.user_id,
++          alipay_account: rebindAlipayAccount.trim(),
++          real_name: rebindRealName.trim(),
++          verify_code: rebindVerifyCode.trim()
++        })
++      })
++
++      const data = await res.json()
++      if (!res.ok || !data.ok) {
++        throw new Error(data.error || '换绑失败')
++      }
++
++      showToast('🎉 收款支付宝账号换绑成功！', 'success')
++      setShowRebindAlipayModal(false)
++      setRebindAlipayAccount('')
++      setRebindRealName('')
++      setRebindVerifyCode('')
++      loadAffiliateData(token)
++    } catch (err) {
++      showToast(err.message || '换绑失败', 'error')
++    } finally {
++      setRebindSubmitting(false)
++    }
++  }
++
++  // ==========================================
++  // 8. 密码初始化、登录与渐进式改密
++  // ==========================================
++  const handleInitPassword = async () => {
++    if (!initPassword || !initConfirmPassword) {
++      showToast('请输入密码和确认密码', 'error')
++      return
++    }
++    if (initPassword !== initConfirmPassword) {
++      showToast('两次输入的密码不一致', 'error')
++      return
++    }
++    if (initPassword.length < 6 || initPassword.length > 32) {
++      showToast('密码长度需在 6~32 位之间', 'error')
++      return
++    }
++
++    setInitPwdSubmitting(true)
++    try {
++      const res = await fetch('/api/affiliate/password', {
++        method: 'POST',
++        headers: {
++          'Content-Type': 'application/json',
++          Authorization: `Bearer ${token}`
++        },
++        body: JSON.stringify({
++          action: 'init',
++          token,
++          password: initPassword,
++          confirm_password: initConfirmPassword
++        })
++      })
++
++      const data = await res.json()
++      if (!res.ok || !data.ok) {
++        throw new Error(data.error || '初始密码设置失败')
++      }
++
++      showToast('🛡️ 安全密码设置完成！此后在手机或其他设备上可凭此密码直接登录。', 'success')
++      setShowInitPwdModal(false)
++      setInitPassword('')
++      setInitConfirmPassword('')
++      setAuthData((prev) => (prev ? { ...prev, has_password: true } : prev))
++    } catch (err) {
++      showToast(err.message || '设置密码失败', 'error')
++    } finally {
++      setInitPwdSubmitting(false)
++    }
++  }
++
++  const handleLoginSubmit = async () => {
++    if (!loginEmail.trim() || !loginUserCode.trim() || !loginPassword) {
++      showToast('请输入 Notion 邮箱、专属邀请码与提现密码', 'error')
++      return
++    }
++
++    setLoginSubmitting(true)
++    try {
++      const res = await fetch('/api/affiliate/password', {
++        method: 'POST',
++        headers: { 'Content-Type': 'application/json' },
++        body: JSON.stringify({
++          action: 'login',
++          email: loginEmail.trim(),
++          user_code: loginUserCode.trim().toUpperCase(),
++          password: loginPassword
++        })
++      })
++
++      const data = await res.json()
++      if (!res.ok || !data.ok) {
++        throw new Error(data.error || '登录失败，请核对信息')
++      }
++
++      showToast('🎉 登录成功，正在加载收益大盘...', 'success')
++      const sessionToken = data.session_token
++      try {
++        sessionStorage.setItem('clipper_affiliate_token', sessionToken)
++      } catch (_) {}
++      setToken(sessionToken)
++      setShowLoginModal(false)
++      setLoginPassword('')
++      loadAffiliateData(sessionToken)
++    } catch (err) {
++      showToast(err.message || '登录异常', 'error')
++    } finally {
++      setLoginSubmitting(false)
++    }
++  }
++
++  const handleSendPwdOtp = async () => {
++    if (pwdOtpCooldown > 0 || pwdSendingOtp) return
++    setPwdSendingOtp(true)
++
++    try {
++      const res = await fetch('/api/affiliate/send-verify-code', {
++        method: 'POST',
++        headers: {
++          'Content-Type': 'application/json',
++          Authorization: `Bearer ${token}`
++        },
++        body: JSON.stringify({ user_id: authData?.user_id })
++      })
++
++      const data = await res.json()
++      if (!res.ok || !data.ok) {
++        throw new Error(data.error || '验证码发送失败')
++      }
++
++      showToast('📩 安全验证码已发送至您的 Notion 注册邮箱', 'success')
++      setPwdOtpCooldown(60)
++    } catch (err) {
++      showToast(err.message || '发送验证码失败', 'error')
++    } finally {
++      setPwdSendingOtp(false)
++    }
++  }
++
++  const handleChangePasswordSubmit = async () => {
++    if (pwdStep === 'normal') {
++      if (!oldPassword || !newPassword || !confirmNewPassword) {
++        showToast('请完整输入原密码与新密码', 'error')
++        return
++      }
++      if (newPassword !== confirmNewPassword) {
++        showToast('两次输入的新密码不一致', 'error')
++        return
++      }
++      if (newPassword.length < 6 || newPassword.length > 32) {
++        showToast('新密码长度需在 6~32 位之间', 'error')
++        return
++      }
++
++      setPwdSubmitting(true)
++      try {
++        const res = await fetch('/api/affiliate/password', {
++          method: 'POST',
++          headers: {
++            'Content-Type': 'application/json',
++            Authorization: `Bearer ${token}`
++          },
++          body: JSON.stringify({
++            action: 'change_with_old',
++            token,
++            user_code: authData?.user_code,
++            old_password: oldPassword,
++            new_password: newPassword,
++            confirm_password: confirmNewPassword
++          })
++        })
++
++        const data = await res.json()
++        if (!res.ok || !data.ok) {
++          if (data.require_email_verify || data.error?.includes('5 次')) {
++            setPwdStep('otp')
++            setPwdErrorCount(5)
++            showToast('原密码输错达到 5 次，已开启邮箱安全重置模式', 'info')
++            handleSendPwdOtp()
++            return
++          }
++          setPwdErrorCount((prev) => prev + 1)
++          throw new Error(data.error || '密码修改失败')
++        }
++
++        showToast('✅ 密码修改成功！', 'success')
++        setShowChangePwdModal(false)
++        setOldPassword('')
++        setNewPassword('')
++        setConfirmNewPassword('')
++        setPwdStep('normal')
++      } catch (err) {
++        showToast(err.message || '修改密码失败', 'error')
++      } finally {
++        setPwdSubmitting(false)
++      }
++    } else {
++      // OTP 验证码重置阶段
++      if (!pwdOtpCode.trim() || !newPassword || !confirmNewPassword) {
++        showToast('请填写 6 位邮箱验证码与新密码', 'error')
++        return
++      }
++      if (newPassword !== confirmNewPassword) {
++        showToast('两次输入的新密码不一致', 'error')
++        return
++      }
++      if (newPassword.length < 6 || newPassword.length > 32) {
++        showToast('新密码长度需在 6~32 位之间', 'error')
++        return
++      }
++
++      setPwdSubmitting(true)
++      try {
++        const res = await fetch('/api/affiliate/password', {
++          method: 'POST',
++          headers: { 'Content-Type': 'application/json' },
++          body: JSON.stringify({
++            action: 'reset_with_code',
++            email: authData?.email || authData?.user_id,
++            user_code: authData?.user_code,
++            verify_code: pwdOtpCode.trim(),
++            new_password: newPassword,
++            confirm_password: confirmNewPassword
++          })
++        })
++
++        const data = await res.json()
++        if (!res.ok || !data.ok) {
++          throw new Error(data.error || '密码重置失败')
++        }
++
++        showToast('🎉 密码通过邮箱验证码重置成功！', 'success')
++        setShowChangePwdModal(false)
++        setOldPassword('')
++        setNewPassword('')
++        setConfirmNewPassword('')
++        setPwdOtpCode('')
++        setPwdStep('normal')
++      } catch (err) {
++        showToast(err.message || '重置失败', 'error')
++      } finally {
++        setPwdSubmitting(false)
++      }
++    }
++  }
++
++  const handleLogout = () => {
++    try {
++      sessionStorage.removeItem('clipper_affiliate_token')
++    } catch (_) {}
++    setToken('')
++    setAuthData(null)
++    showToast('已退出登录', 'info')
++    loadAffiliateData('')
++  }
++
++  const copyReferralLink = () => {
++    const code = authData?.user_code || publicData?.user_code || ''
++    if (!code) return
++    const link = `https://clipper.one2agi.com?ref=${code}`
++    if (typeof navigator !== 'undefined' && navigator.clipboard) {
++      navigator.clipboard.writeText(link)
++      setCopiedLink(true)
++      showToast('📋 推广链接已复制到剪贴板', 'success')
++      setTimeout(() => setCopiedLink(false), 2500)
++    }
++  }
++
++  // ==========================================
++  // 9. 界面渲染
++  // ==========================================
++  return (
++    <div className="min-h-screen bg-[#F5F5F7] dark:bg-[#121214] text-[#1D1D1F] dark:text-[#F5F5F7] font-sans selection:bg-blue-500 selection:text-white transition-colors duration-200 flex flex-col">
++      <Head>
++        <title>Notion Clipper 智能剪藏 - 推广与提现中心</title>
++        <meta name="description" content="Notion 智能剪藏官方推广与收益提现大盘，支持支付宝与 Wise 本地银行多币种结算" />
++        <meta name="robots" content="noindex,nofollow" />
++      </Head>
++
++      {/* 顶部全局 Toast */}
++      {toastMessage && (
++        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 animate-in fade-in slide-in-from-top-4 duration-200">
++          <div
++            className={`px-4 py-2.5 rounded-2xl shadow-xl backdrop-blur-md text-xs sm:text-sm font-medium flex items-center gap-2 border ${
++              toastMessage.type === 'error'
++                ? 'bg-red-500/90 text-white border-red-400'
++                : toastMessage.type === 'info'
++                  ? 'bg-blue-600/90 text-white border-blue-400'
++                  : 'bg-emerald-600/90 text-white border-emerald-400'
++            }`}
++          >
++            {toastMessage.type === 'error' ? (
++              <IconAlertCircle size={18} />
++            ) : toastMessage.type === 'info' ? (
++              <IconInfoCircle size={18} />
++            ) : (
++              <IconCheck size={18} />
++            )}
++            <span>{toastMessage.text}</span>
++          </div>
++        </div>
++      )}
++
++      {/* 顶部导航栏 */}
++      <header className="sticky top-0 z-40 bg-white/80 dark:bg-[#1A1A1E]/80 backdrop-blur-xl border-b border-black/[0.06] dark:border-white/[0.08] px-4 sm:px-8 py-3.5 flex items-center justify-between">
++        <div className="flex items-center gap-3">
++          <Link href="/" className="flex items-center gap-2 group">
++            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-white shadow-md shadow-blue-500/20 group-hover:scale-105 transition-transform">
++              <IconCoins size={18} stroke={2.5} />
++            </div>
++            <div className="flex flex-col">
++              <span className="text-sm font-bold tracking-tight">Notion 智能剪藏</span>
++              <span className="text-[10px] text-gray-500 dark:text-gray-400 -mt-0.5">推广与提现中心</span>
++            </div>
++          </Link>
++        </div>
++
++        {/* 顶部常驻区域切换胶囊 & 登录态操作 */}
++        <div className="flex items-center gap-2.5">
++          {/* 双模结算胶囊 */}
++          <div className="bg-gray-100 dark:bg-gray-800 p-1 rounded-2xl flex items-center border border-black/[0.04] dark:border-white/[0.06]">
++            <button
++              onClick={() => handleSelectRegion('alipay')}
++              className={`px-2.5 sm:px-3 py-1 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 ${
++                region === 'alipay'
++                  ? 'bg-white dark:bg-[#2A2A2E] text-blue-600 dark:text-blue-400 shadow-sm font-semibold'
++                  : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
++              }`}
++            >
++              <span>🇨🇳</span>
++              <span className="hidden sm:inline">支付宝打款</span>
++            </button>
++            <button
++              onClick={() => handleSelectRegion('wise')}
++              className={`px-2.5 sm:px-3 py-1 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 ${
++                region === 'wise'
++                  ? 'bg-white dark:bg-[#2A2A2E] text-blue-600 dark:text-blue-400 shadow-sm font-semibold'
++                  : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
++              }`}
++            >
++              <span>🌐</span>
++              <span className="hidden sm:inline">Wise 国际打款</span>
++            </button>
++          </div>
++
++          {authData?.is_authenticated ? (
++            <div className="flex items-center gap-2">
++              <button
++                onClick={() => {
++                  setPwdStep('normal')
++                  setShowChangePwdModal(true)
++                }}
++                className="hidden md:flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-xs font-medium text-gray-700 dark:text-gray-300 transition-colors"
++              >
++                <IconKey size={14} />
++                <span>修改密码</span>
++              </button>
++              <button
++                onClick={handleLogout}
++                className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-xs font-medium text-gray-600 dark:text-gray-400 transition-colors flex items-center gap-1"
++                title="退出登录"
++              >
++                <IconLogout size={14} />
++                <span className="hidden sm:inline">退出</span>
++              </button>
++            </div>
++          ) : (
++            <button
++              onClick={() => setShowLoginModal(true)}
++              className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-semibold shadow-sm transition-all flex items-center gap-1.5"
++            >
++              <IconLock size={14} />
++              <span>推荐人登录</span>
++            </button>
++          )}
++        </div>
++      </header>
++
++      {/* 主内容区 */}
++      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
++        {loading ? (
++          <div className="py-24 flex flex-col items-center justify-center text-center">
++            <IconLoader2 size={36} className="animate-spin text-blue-600 mb-4" />
++            <h2 className="text-base font-medium text-gray-600 dark:text-gray-300">正在安全同步收益大盘与实时汇率...</h2>
++          </div>
++        ) : authData?.is_authenticated ? (
++          /* ==========================================
++           * 认证态大盘 (Authenticated Dashboard)
++           * ========================================== */
++          <div className="space-y-6 animate-in fade-in duration-300">
++            {/* 顶栏个人信息卡片 */}
++            <div className="bg-white dark:bg-[#1E1E20] border border-black/[0.08] dark:border-white/[0.08] rounded-3xl p-6 sm:p-8 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
++              <div className="flex items-center gap-4">
++                <div className="w-14 h-14 rounded-2xl bg-blue-500/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 flex items-center justify-center font-bold text-xl ring-4 ring-blue-500/5">
++                  <IconSparkles size={28} />
++                </div>
++                <div>
++                  <div className="flex items-center gap-2">
++                    <h1 className="text-lg sm:text-xl font-bold">我的推广收益大盘</h1>
++                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold flex items-center gap-1">
++                      <IconShieldCheck size={12} />
++                      <span>已认证推荐官</span>
++                    </span>
++                  </div>
++                  <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-gray-500 dark:text-gray-400">
++                    <span>专属邀请码：</span>
++                    <code className="font-mono font-bold text-gray-900 dark:text-gray-100 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-md">
++                      {authData.user_code}
++                    </code>
++                  </div>
++                </div>
++              </div>
++
++              {/* 专属链接一键复制 */}
++              <button
++                onClick={copyReferralLink}
++                className="w-full sm:w-auto px-4 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-semibold shadow-md transition-all flex items-center justify-center gap-2"
++              >
++                {copiedLink ? <IconCheck size={16} /> : <IconCopy size={16} />}
++                <span>{copiedLink ? '推广链接已复制' : '一键复制我的推广链接'}</span>
++              </button>
++            </div>
++
++            {/* 核心资产总览卡片 (USD + 实时折算) */}
++            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
++              {/* 卡片 1: USD 可提现余额 */}
++              <div className="bg-white dark:bg-[#1E1E20] border border-black/[0.08] dark:border-white/[0.08] rounded-3xl p-6 shadow-sm flex flex-col justify-between">
++                <div className="flex items-center justify-between text-gray-500 dark:text-gray-400 text-xs font-medium mb-2">
++                  <span className="flex items-center gap-1.5">
++                    <IconWallet size={16} className="text-blue-600" />
++                    <span>可提现返佣余额 (本币)</span>
++                  </span>
++                  <span className="text-[10px] bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-1.5 py-0.5 rounded">
++                    USD
++                  </span>
++                </div>
++                <div className="my-2">
++                  <div className="text-3xl font-extrabold font-mono tracking-tight text-gray-900 dark:text-gray-100">
++                    ${currentBalance.toFixed(2)}
++                  </div>
++                  {pendingAmount > 0 && (
++                    <div className="text-xs text-amber-600 dark:text-amber-400 mt-1 flex items-center gap-1 font-medium">
++                      <IconClock size={12} />
++                      <span>正在审核打款：${pendingAmount.toFixed(2)} USD</span>
++                    </div>
++                  )}
++                </div>
++                <div className="text-[11px] text-gray-400 dark:text-gray-500 pt-2 border-t border-gray-100 dark:border-gray-800">
++                  统一以 USD 美元计价，满 $30.00 随时提现
++                </div>
++              </div>
++
++              {/* 卡片 2: 参考折算预估 (CNY 或 Wise说明) */}
++              <div className="bg-white dark:bg-[#1E1E20] border border-black/[0.08] dark:border-white/[0.08] rounded-3xl p-6 shadow-sm flex flex-col justify-between">
++                <div className="flex items-center justify-between text-gray-500 dark:text-gray-400 text-xs font-medium mb-2">
++                  <span className="flex items-center gap-1.5">
++                    {region === 'alipay' ? <IconCash size={16} className="text-emerald-600" /> : <IconWorld size={16} className="text-indigo-600" />}
++                    <span>{region === 'alipay' ? '参考折算预估 (人民币)' : '国际多币种直出 (Wise)'}</span>
++                  </span>
++                  <span className="text-[10px] bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.5 rounded">
++                    {region === 'alipay' ? 'CNY' : 'Multi-Currency'}
++                  </span>
++                </div>
++                <div className="my-2">
++                  {region === 'alipay' ? (
++                    <div className="text-3xl font-extrabold font-mono tracking-tight text-emerald-600 dark:text-emerald-400">
++                      ≈ ¥{estimatedCnyBalance}
++                    </div>
++                  ) : (
++                    <div className="text-xl font-bold tracking-tight text-indigo-600 dark:text-indigo-400">
++                      支持 EUR / GBP / AUD 等
++                    </div>
++                  )}
++                  <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
++                    {region === 'alipay' ? `实时参考汇率: 1 USD ≈ ${usdRate} CNY` : '本地银行直接清算原币到账'}
++                  </div>
++                </div>
++                <div className="text-[11px] text-gray-400 dark:text-gray-500 pt-2 border-t border-gray-100 dark:border-gray-800">
++                  {region === 'alipay' ? '公开市场汇率每 6 小时同步一次' : '根据您的银行所在国原币直达'}
++                </div>
++              </div>
++
++              {/* 卡片 3: 提现状态与安全保护 */}
++              <div className="bg-white dark:bg-[#1E1E20] border border-black/[0.08] dark:border-white/[0.08] rounded-3xl p-6 shadow-sm flex flex-col justify-between">
++                <div className="flex items-center justify-between text-gray-500 dark:text-gray-400 text-xs font-medium mb-2">
++                  <span className="flex items-center gap-1.5">
++                    <IconShieldCheck size={16} className="text-blue-600" />
++                    <span>风控与安全锁状态</span>
++                  </span>
++                  {isLocked ? (
++                    <span className="text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 px-1.5 py-0.5 rounded font-bold">
++                      待打款锁定
++                    </span>
++                  ) : (
++                    <span className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.5 rounded font-bold">
++                      可发起提现
++                    </span>
++                  )}
++                </div>
++                <div className="my-2">
++                  <div className="text-lg font-bold text-gray-900 dark:text-gray-100 flex items-center gap-1.5">
++                    {isLocked ? (
++                      <span className="text-amber-600 dark:text-amber-400 flex items-center gap-1">
++                        <IconClock size={20} />
++                        <span>审核打款中</span>
++                      </span>
++                    ) : (
++                      <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
++                        <IconCheck size={20} />
++                        <span>状态正常</span>
++                      </span>
++                    )}
++                  </div>
++                  <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
++                    {authData.has_password ? '已设定提现登录安全密码' : '尚未设定提现安全密码'}
++                  </div>
++                </div>
++                <div className="text-[11px] text-gray-400 dark:text-gray-500 pt-2 border-t border-gray-100 dark:border-gray-800 flex justify-between items-center">
++                  <span>单笔提现互斥防重保护</span>
++                  <button
++                    onClick={() => {
++                      setPwdStep('normal')
++                      setShowChangePwdModal(true)
++                    }}
++                    className="text-blue-600 hover:underline text-[11px]"
++                  >
++                    修改密码
++                  </button>
++                </div>
++              </div>
++            </div>
++
++            {/* 官方汇率免责法定声明 */}
++            <div className="bg-blue-500/5 dark:bg-blue-500/10 border border-blue-500/15 rounded-2xl p-4 flex items-start gap-3 text-xs text-blue-800 dark:text-blue-300 leading-relaxed">
++              <IconInfoCircle size={18} className="shrink-0 text-blue-600 dark:text-blue-400 mt-0.5" />
++              <div>
++                <span className="font-semibold">官方核算与汇率免责声明：</span>
++                <span>
++                  USD为全局唯一核算本币。金额仅为申请时根据公开市场汇率计算的参考预估，最终打款以管理员在支付宝/银行出款时的实际清算汇率为准。
++                </span>
++              </div>
++            </div>
++
++            {/* ==========================================
++             * 区域面板 A: 🇨🇳 中国大陆支付宝面板
++             * ========================================== */}
++            {region === 'alipay' && (
++              <div className="space-y-6">
++                {/* 支付宝账号绑定与实名提醒 */}
++                <div className="bg-white dark:bg-[#1E1E20] border border-black/[0.08] dark:border-white/[0.08] rounded-3xl p-6 sm:p-8 shadow-sm space-y-5">
++                  <div className="flex items-center justify-between">
++                    <div className="flex items-center gap-2.5">
++                      <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center font-bold">
++                        <IconCreditCard size={20} />
++                      </div>
++                      <div>
++                        <h2 className="text-base font-bold">收款支付宝绑定</h2>
++                        <p className="text-xs text-gray-500 dark:text-gray-400">用于接收人民币佣金打款</p>
++                      </div>
++                    </div>
++
++                    {authData.bound_alipay && (
++                      <button
++                        onClick={() => setShowRebindAlipayModal(true)}
++                        className="px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-xs font-medium text-blue-600 dark:text-blue-400 transition-colors flex items-center gap-1"
++                      >
++                        <IconRefresh size={14} />
++                        <span>更换账号</span>
++                      </button>
++                    )}
++                  </div>
++
++                  {/* 实名与隐私强提醒 */}
++                  <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-4 flex items-start gap-3 text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
++                    <IconAlertTriangle size={18} className="shrink-0 text-amber-600 mt-0.5" />
++                    <div>
++                      <span className="font-bold">⚠️ 实名与隐私提示：</span>
++                      <span>
++                        请确保真实姓名与支付宝【我的-实名认证】一字不差，并确认支付宝已开启【允许通过手机号/邮箱找到我】设置，否则将导致退票失败。
++                      </span>
++                    </div>
++                  </div>
++
++                  {authData.bound_alipay ? (
++                    <div className="bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
++                      <div>
++                        <span className="text-gray-500">已绑定支付宝账号：</span>
++                        <div className="font-mono font-bold text-sm text-gray-900 dark:text-gray-100 mt-0.5">
++                          {authData.bound_alipay}
++                        </div>
++                      </div>
++                      <div>
++                        <span className="text-gray-500">实名认证姓名：</span>
++                        <div className="font-bold text-sm text-gray-900 dark:text-gray-100 mt-0.5">
++                          {authData.bound_real_name || '未提供'}
++                        </div>
++                      </div>
++                    </div>
++                  ) : (
++                    /* 首次绑定表单 */
++                    <div className="space-y-4 pt-2">
++                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
++                        <div>
++                          <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1.5">
++                            支付宝账号 (手机号或邮箱) <span className="text-red-500">*</span>
++                          </label>
++                          <input
++                            type="text"
++                            placeholder="例如: 13800000000 或 user@alipay.com"
++                            value={alipayAccountInput}
++                            onChange={(e) => setAlipayAccountInput(e.target.value)}
++                            className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs focus:ring-2 focus:ring-blue-500 outline-none"
++                          />
++                        </div>
++                        <div>
++                          <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1.5">
++                            真实姓名 (必须与支付宝认证一致) <span className="text-red-500">*</span>
++                          </label>
++                          <input
++                            type="text"
++                            placeholder="例如: 张三"
++                            value={realNameInput}
++                            onChange={(e) => setRealNameInput(e.target.value)}
++                            className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs focus:ring-2 focus:ring-blue-500 outline-none"
++                          />
++                        </div>
++                      </div>
++                      <button
++                        onClick={handleBindAlipay}
++                        disabled={bindAlipaySubmitting}
++                        className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-all disabled:opacity-50 flex items-center gap-2"
++                      >
++                        {bindAlipaySubmitting && <IconLoader2 size={14} className="animate-spin" />}
++                        <span>确认绑定支付宝</span>
++                      </button>
++                    </div>
++                  )}
++                </div>
++
++                {/* 支付宝提现表单 */}
++                <div className="bg-white dark:bg-[#1E1E20] border border-black/[0.08] dark:border-white/[0.08] rounded-3xl p-6 sm:p-8 shadow-sm space-y-5">
++                  <div className="flex items-center gap-2.5">
++                    <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center font-bold">
++                      <IconCash size={20} />
++                    </div>
++                    <div>
++                      <h2 className="text-base font-bold">发起支付宝提现</h2>
++                      <p className="text-xs text-gray-500 dark:text-gray-400">
++                        最低起提金额为 <span className="font-semibold text-blue-600">$30.00 USD</span>
++                      </p>
++                    </div>
++                  </div>
++
++                  {/* 待打款互斥提示 */}
++                  {isLocked && (
++                    <div className="bg-amber-500/10 border border-amber-500/25 rounded-2xl p-4 flex items-center gap-3 text-xs text-amber-800 dark:text-amber-300 font-medium">
++                      <IconClock size={20} className="shrink-0 text-amber-600 animate-pulse" />
++                      <div>
++                        当前有一笔申请正在审核打款中（${pendingAmount.toFixed(2)} USD）。管理员完成打款后，即可发起下一笔。
++                      </div>
++                    </div>
++                  )}
++
++                  <div className="space-y-4">
++                    <div>
++                      <div className="flex justify-between items-center mb-1.5">
++                        <label className="text-xs font-medium text-gray-700 dark:text-gray-300">
++                          提现金额 (USD) <span className="text-red-500">*</span>
++                        </label>
++                        <span className="text-xs text-gray-500">
++                          当前可用: <strong className="text-gray-900 dark:text-gray-100">${currentBalance.toFixed(2)} USD</strong>
++                        </span>
++                      </div>
++                      <div className="relative">
++                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-gray-400">$</span>
++                        <input
++                          type="number"
++                          step="0.01"
++                          min="30"
++                          max={currentBalance}
++                          placeholder="请输入提现金额 (>= 30.00)"
++                          value={withdrawAmount}
++                          onChange={(e) => setWithdrawAmount(e.target.value)}
++                          disabled={isLocked || currentBalance < 30}
++                          className="w-full pl-8 pr-24 py-3 rounded-2xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm font-mono font-bold focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50"
++                        />
++                        <button
++                          type="button"
++                          onClick={() => setWithdrawAmount(currentBalance.toFixed(2))}
++                          disabled={isLocked || currentBalance < 30}
++                          className="absolute right-2.5 top-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg bg-blue-100 hover:bg-blue-200 dark:bg-blue-900/50 dark:hover:bg-blue-800 text-blue-600 dark:text-blue-400 text-xs font-semibold transition-colors disabled:opacity-40"
++                        >
++                          全部提现
++                        </button>
++                      </div>
++                      {withdrawAmount && !isNaN(parseFloat(withdrawAmount)) && (
++                        <div className="mt-1.5 text-xs text-gray-500 dark:text-gray-400 flex items-center justify-between">
++                          <span>预计人民币到账：</span>
++                          <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
++                            ≈ ¥{estimatedWithdrawCny} CNY
++                          </span>
++                        </div>
++                      )}
++                    </div>
++
++                    {/* 提现提交按钮 */}
++                    {isLocked ? (
++                      <button
++                        disabled
++                        className="w-full py-3.5 px-4 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-400 font-semibold text-xs sm:text-sm cursor-not-allowed flex items-center justify-center gap-2"
++                      >
++                        <IconClock size={18} className="animate-spin" />
++                        <span>审核打款中，完成后可发起下一笔</span>
++                      </button>
++                    ) : currentBalance < 30 ? (
++                      <button
++                        disabled
++                        className="w-full py-3.5 px-4 rounded-2xl bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500 font-semibold text-xs sm:text-sm cursor-not-allowed"
++                      >
++                        余额未达最低提现门槛 (需满 $30.00 USD，当前 ${currentBalance.toFixed(2)})
++                      </button>
++                    ) : !authData.bound_alipay && !alipayAccountInput ? (
++                      <button
++                        disabled
++                        className="w-full py-3.5 px-4 rounded-2xl bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500 font-semibold text-xs sm:text-sm cursor-not-allowed"
++                      >
++                        请先绑定收款支付宝账号
++                      </button>
++                    ) : (
++                      <button
++                        onClick={() => handleApplyWithdrawal('alipay')}
++                        disabled={withdrawSubmitting}
++                        className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-semibold text-sm transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
++                      >
++                        {withdrawSubmitting ? (
++                          <>
++                            <IconLoader2 size={18} className="animate-spin" />
++                            <span>正在提交提现申请...</span>
++                          </>
++                        ) : (
++                          <>
++                            <IconCash size={18} />
++                            <span>申请提现 ${parseFloat(withdrawAmount || currentBalance).toFixed(2)} USD</span>
++                          </>
++                        )}
++                      </button>
++                    )}
++                  </div>
++                </div>
++              </div>
++            )}
++
++            {/* ==========================================
++             * 区域面板 B: 🌐 国际海外 Wise 面板
++             * ========================================== */}
++            {region === 'wise' && (
++              <div className="space-y-6">
++                {/* Wise 手续费与合规提示 */}
++                <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-4 flex items-start gap-3 text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
++                  <IconAlertTriangle size={18} className="shrink-0 text-amber-600 mt-0.5" />
++                  <div>
++                    <span className="font-bold">⚠️ Wise 跨境转账费用与合规提示：</span>
++                    <span>
++                      Wise 跨境转账手续费由用户承担，从实际出款中扣除。请务必使用真实有效、与银行开户实名一字不差的英文全名。若信息有误将导致银行退票与出款失败。
++                    </span>
++                  </div>
++                </div>
++
++                {/* Wise 级联银行信息表单 */}
++                <div className="bg-white dark:bg-[#1E1E20] border border-black/[0.08] dark:border-white/[0.08] rounded-3xl p-6 sm:p-8 shadow-sm space-y-5">
++                  <div className="flex items-center gap-2.5">
++                    <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 flex items-center justify-center font-bold">
++                      <IconBuildingBank size={20} />
++                    </div>
++                    <div>
++                      <h2 className="text-base font-bold">Wise 跨国清算信息</h2>
++                      <p className="text-xs text-gray-500 dark:text-gray-400">支持欧洲、美国、英国、澳洲、加拿大及全球电汇</p>
++                    </div>
++                  </div>
++
++                  <div className="space-y-4">
++                    {/* 收款人英文姓名与通知邮箱 */}
++                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
++                      <div>
++                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1.5">
++                          收款人英文全名 (Recipient Full Name) <span className="text-red-500">*</span>
++                        </label>
++                        <input
++                          type="text"
++                          placeholder="例如: John Doe"
++                          value={wiseRecipientName}
++                          onChange={(e) => setWiseRecipientName(e.target.value)}
++                          className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs focus:ring-2 focus:ring-blue-500 outline-none"
++                        />
++                      </div>
++                      <div>
++                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1.5">
++                          接收出款通知邮箱 (Email) <span className="text-red-500">*</span>
++                        </label>
++                        <input
++                          type="email"
++                          placeholder="例如: john@example.com"
++                          value={wiseEmail}
++                          onChange={(e) => setWiseEmail(e.target.value)}
++                          className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs focus:ring-2 focus:ring-blue-500 outline-none"
++                        />
++                      </div>
++                    </div>
++
++                    {/* 结算国家 / 币种选择器 */}
++                    <div>
++                      <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1.5">
++                        结算国家 / 币种 (Country & Currency) <span className="text-red-500">*</span>
++                      </label>
++                      <select
++                        value={wiseCountry}
++                        onChange={(e) => setWiseCountry(e.target.value)}
++                        className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-medium focus:ring-2 focus:ring-blue-500 outline-none"
++                      >
++                        <option value="EU">🇪🇺 欧洲区 (EUR - SEPA/IBAN)</option>
++                        <option value="US">🇺🇸 美国 (USD - ACH / Fedwire Routing)</option>
++                        <option value="GB">🇬🇧 英国 (GBP - Sort Code & Account)</option>
++                        <option value="AU">🇦🇺 澳大利亚 (AUD - BSB & Account)</option>
++                        <option value="CA">🇨🇦 加拿大 (CAD - Transit & Institution)</option>
++                        <option value="OTHER">🌐 其他国家/地区 (SWIFT / Global Wire)</option>
++                      </select>
++                    </div>
++
++                    {/* 动态表单 1: 欧洲区 (EUR - IBAN MOD-97) */}
++                    {wiseCountry === 'EU' && (
++                      <div className="space-y-2 p-4 bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 rounded-2xl">
++                        <label className="block text-xs font-medium text-gray-700 dark:text-gray-300">
++                          国际银行账号 IBAN <span className="text-red-500">*</span>
++                        </label>
++                        <input
++                          type="text"
++                          placeholder="例如: DE89370400440532013000 或 FR1420041010050500013M02606"
++                          value={wiseDetails.iban}
++                          onChange={(e) => setWiseDetails({ ...wiseDetails, iban: e.target.value.toUpperCase() })}
++                          className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-mono focus:ring-2 focus:ring-blue-500 outline-none uppercase"
++                        />
++                        {wiseDetails.iban && (
++                          <div className="text-[11px] mt-1">
++                            {validateIBAN(wiseDetails.iban).valid ? (
++                              <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-medium">
++                                <IconCheck size={14} /> IBAN MOD-97 算法校验通过
++                              </span>
++                            ) : (
++                              <span className="text-red-500 flex items-center gap-1">
++                                <IconAlertCircle size={14} /> {validateIBAN(wiseDetails.iban).error || '无效的 IBAN 格式'}
++                              </span>
++                            )}
++                          </div>
++                        )}
++                      </div>
++                    )}
++
++                    {/* 动态表单 2: 美国 (USD - 9位加权 Routing) */}
++                    {wiseCountry === 'US' && (
++                      <div className="space-y-3 p-4 bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 rounded-2xl">
++                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
++                          <div>
++                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                              美联储 9 位 Routing Number <span className="text-red-500">*</span>
++                            </label>
++                            <input
++                              type="text"
++                              maxLength={9}
++                              placeholder="例如: 021000021"
++                              value={wiseDetails.routing_number}
++                              onChange={(e) => setWiseDetails({ ...wiseDetails, routing_number: e.target.value })}
++                              className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-mono focus:ring-2 focus:ring-blue-500 outline-none"
++                            />
++                            {wiseDetails.routing_number && (
++                              <div className="text-[10px] mt-1">
++                                {validateUSRoutingNumber(wiseDetails.routing_number).valid ? (
++                                  <span className="text-emerald-600 font-medium flex items-center gap-1">
++                                    <IconCheck size={12} /> 9位加权校验通过
++                                  </span>
++                                ) : (
++                                  <span className="text-red-500 flex items-center gap-1">
++                                    <IconAlertCircle size={12} /> 校验未通过
++                                  </span>
++                                )}
++                              </div>
++                            )}
++                          </div>
++                          <div>
++                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                              银行账号 Account Number <span className="text-red-500">*</span>
++                            </label>
++                            <input
++                              type="text"
++                              placeholder="例如: 1234567890"
++                              value={wiseDetails.account_number}
++                              onChange={(e) => setWiseDetails({ ...wiseDetails, account_number: e.target.value })}
++                              className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-mono focus:ring-2 focus:ring-blue-500 outline-none"
++                            />
++                          </div>
++                        </div>
++
++                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
++                          <div>
++                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                              账户类型 (Account Type)
++                            </label>
++                            <select
++                              value={wiseDetails.account_type}
++                              onChange={(e) => setWiseDetails({ ...wiseDetails, account_type: e.target.value })}
++                              className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs focus:ring-2 focus:ring-blue-500 outline-none"
++                            >
++                              <option value="checking">Checking (支票账户)</option>
++                              <option value="savings">Savings (储蓄账户)</option>
++                            </select>
++                          </div>
++                          <div>
++                            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                              英文居住地址 (Street Address)
++                            </label>
++                            <input
++                              type="text"
++                              placeholder="例如: 123 Main St, New York, NY 10001"
++                              value={wiseDetails.street_address}
++                              onChange={(e) => setWiseDetails({ ...wiseDetails, street_address: e.target.value })}
++                              className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs focus:ring-2 focus:ring-blue-500 outline-none"
++                            />
++                          </div>
++                        </div>
++                      </div>
++                    )}
++
++                    {/* 动态表单 3: 英国 (GBP - Sort Code) */}
++                    {wiseCountry === 'GB' && (
++                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 rounded-2xl">
++                        <div>
++                          <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                            Sort Code (6 位，格式 XX-XX-XX) <span className="text-red-500">*</span>
++                          </label>
++                          <input
++                            type="text"
++                            placeholder="例如: 60-16-13"
++                            value={wiseDetails.sort_code}
++                            onChange={(e) => {
++                              const v = e.target.value.replace(/[\s-]/g, '')
++                              setWiseDetails({ ...wiseDetails, sort_code: v })
++                            }}
++                            className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-mono focus:ring-2 focus:ring-blue-500 outline-none"
++                          />
++                        </div>
++                        <div>
++                          <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                            8 位账号 Account Number <span className="text-red-500">*</span>
++                          </label>
++                          <input
++                            type="text"
++                            placeholder="例如: 31926819"
++                            value={wiseDetails.account_number}
++                            onChange={(e) => setWiseDetails({ ...wiseDetails, account_number: e.target.value })}
++                            className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-mono focus:ring-2 focus:ring-blue-500 outline-none"
++                          />
++                        </div>
++                      </div>
++                    )}
++
++                    {/* 动态表单 4: 澳大利亚 (AUD - BSB) */}
++                    {wiseCountry === 'AU' && (
++                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 rounded-2xl">
++                        <div>
++                          <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                            BSB Number (6 位，格式 XXX-XXX) <span className="text-red-500">*</span>
++                          </label>
++                          <input
++                            type="text"
++                            placeholder="例如: 033-088"
++                            value={wiseDetails.bsb}
++                            onChange={(e) => {
++                              const v = e.target.value.replace(/[\s-]/g, '')
++                              setWiseDetails({ ...wiseDetails, bsb: v })
++                            }}
++                            className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-mono focus:ring-2 focus:ring-blue-500 outline-none"
++                          />
++                        </div>
++                        <div>
++                          <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                            账号 Account Number <span className="text-red-500">*</span>
++                          </label>
++                          <input
++                            type="text"
++                            placeholder="例如: 12345678"
++                            value={wiseDetails.account_number}
++                            onChange={(e) => setWiseDetails({ ...wiseDetails, account_number: e.target.value })}
++                            className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-mono focus:ring-2 focus:ring-blue-500 outline-none"
++                          />
++                        </div>
++                      </div>
++                    )}
++
++                    {/* 动态表单 5: 加拿大 (CAD - Transit & Institution) */}
++                    {wiseCountry === 'CA' && (
++                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 rounded-2xl">
++                        <div>
++                          <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                            Transit (5位) <span className="text-red-500">*</span>
++                          </label>
++                          <input
++                            type="text"
++                            maxLength={5}
++                            placeholder="12345"
++                            value={wiseDetails.transit_number}
++                            onChange={(e) => setWiseDetails({ ...wiseDetails, transit_number: e.target.value })}
++                            className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-mono focus:ring-2 focus:ring-blue-500 outline-none"
++                          />
++                        </div>
++                        <div>
++                          <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                            Institution (3位) <span className="text-red-500">*</span>
++                          </label>
++                          <input
++                            type="text"
++                            maxLength={3}
++                            placeholder="001"
++                            value={wiseDetails.institution_number}
++                            onChange={(e) => setWiseDetails({ ...wiseDetails, institution_number: e.target.value })}
++                            className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-mono focus:ring-2 focus:ring-blue-500 outline-none"
++                          />
++                        </div>
++                        <div>
++                          <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                            Account Number <span className="text-red-500">*</span>
++                          </label>
++                          <input
++                            type="text"
++                            placeholder="1234567"
++                            value={wiseDetails.account_number}
++                            onChange={(e) => setWiseDetails({ ...wiseDetails, account_number: e.target.value })}
++                            className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-mono focus:ring-2 focus:ring-blue-500 outline-none"
++                          />
++                        </div>
++                      </div>
++                    )}
++
++                    {/* 动态表单 6: 其他国家 (SWIFT / BIC) */}
++                    {wiseCountry === 'OTHER' && (
++                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 rounded-2xl">
++                        <div>
++                          <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                            SWIFT / BIC Code (8或11位) <span className="text-red-500">*</span>
++                          </label>
++                          <input
++                            type="text"
++                            placeholder="例如: CHASUS33XXX"
++                            value={wiseDetails.swift_code}
++                            onChange={(e) => setWiseDetails({ ...wiseDetails, swift_code: e.target.value.toUpperCase() })}
++                            className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-mono focus:ring-2 focus:ring-blue-500 outline-none uppercase"
++                          />
++                        </div>
++                        <div>
++                          <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                            银行账号 Account / IBAN <span className="text-red-500">*</span>
++                          </label>
++                          <input
++                            type="text"
++                            placeholder="账号或 IBAN"
++                            value={wiseDetails.account_number}
++                            onChange={(e) => setWiseDetails({ ...wiseDetails, account_number: e.target.value })}
++                            className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-mono focus:ring-2 focus:ring-blue-500 outline-none"
++                          />
++                        </div>
++                      </div>
++                    )}
++
++                    {/* Wise 提现金额与提交按钮 */}
++                    <div className="pt-2">
++                      <div className="flex justify-between items-center mb-1.5">
++                        <label className="text-xs font-medium text-gray-700 dark:text-gray-300">
++                          提现金额 (USD) <span className="text-red-500">*</span>
++                        </label>
++                        <span className="text-xs text-gray-500">
++                          当前可用: <strong className="text-gray-900 dark:text-gray-100">${currentBalance.toFixed(2)} USD</strong>
++                        </span>
++                      </div>
++                      <div className="relative mb-4">
++                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-gray-400">$</span>
++                        <input
++                          type="number"
++                          step="0.01"
++                          min="30"
++                          max={currentBalance}
++                          placeholder="请输入提现金额 (>= 30.00)"
++                          value={withdrawAmount}
++                          onChange={(e) => setWithdrawAmount(e.target.value)}
++                          disabled={isLocked || currentBalance < 30}
++                          className="w-full pl-8 pr-24 py-3 rounded-2xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm font-mono font-bold focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50"
++                        />
++                        <button
++                          type="button"
++                          onClick={() => setWithdrawAmount(currentBalance.toFixed(2))}
++                          disabled={isLocked || currentBalance < 30}
++                          className="absolute right-2.5 top-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg bg-blue-100 hover:bg-blue-200 dark:bg-blue-900/50 dark:hover:bg-blue-800 text-blue-600 dark:text-blue-400 text-xs font-semibold transition-colors disabled:opacity-40"
++                        >
++                          全部提现
++                        </button>
++                      </div>
++
++                      {isLocked ? (
++                        <button
++                          disabled
++                          className="w-full py-3.5 px-4 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-400 font-semibold text-xs sm:text-sm cursor-not-allowed flex items-center justify-center gap-2"
++                        >
++                          <IconClock size={18} className="animate-spin" />
++                          <span>审核打款中，完成后可发起下一笔</span>
++                        </button>
++                      ) : currentBalance < 30 ? (
++                        <button
++                          disabled
++                          className="w-full py-3.5 px-4 rounded-2xl bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500 font-semibold text-xs sm:text-sm cursor-not-allowed"
++                        >
++                          余额未达最低提现门槛 (需满 $30.00 USD，当前 ${currentBalance.toFixed(2)})
++                        </button>
++                      ) : (
++                        <button
++                          onClick={() => handleApplyWithdrawal('wise')}
++                          disabled={withdrawSubmitting}
++                          className="w-full py-3.5 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold text-sm transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
++                        >
++                          {withdrawSubmitting ? (
++                            <>
++                              <IconLoader2 size={18} className="animate-spin" />
++                              <span>正在提交 Wise 申请...</span>
++                            </>
++                          ) : (
++                            <>
++                              <IconWorld size={18} />
++                              <span>提交 Wise 提现申请 (${parseFloat(withdrawAmount || currentBalance).toFixed(2)} USD)</span>
++                            </>
++                          )}
++                        </button>
++                      )}
++                    </div>
++                  </div>
++                </div>
++              </div>
++            )}
++          </div>
++        ) : (
++          /* ==========================================
++           * 公开名片模式 (Public Card Mode)
++           * ========================================== */
++          <div className="max-w-xl mx-auto space-y-6 animate-in fade-in zoom-in-95 duration-200">
++            <div className="bg-white dark:bg-[#1E1E20] border border-black/[0.08] dark:border-white/[0.08] rounded-3xl p-8 sm:p-10 shadow-xl flex flex-col items-center text-center relative overflow-hidden">
++              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-32 bg-blue-500/10 blur-3xl pointer-events-none rounded-full" />
++
++              <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-500 text-white flex items-center justify-center mb-5 shadow-lg shadow-blue-500/20">
++                <IconSparkles size={32} stroke={2.5} />
++              </div>
++
++              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight mb-2">
++                加入 Notion 智能剪藏
++              </h1>
++              <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mb-6 leading-relaxed max-w-sm">
++                让每一次网页沉淀都极速入库 Notion，邀请好友加入双方共享专业版特权与丰厚现金返佣。
++              </p>
++
++              {/* 推荐人专属码展示 */}
++              {publicData?.user_code && (
++                <div className="w-full bg-blue-50/50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800/40 rounded-2xl p-4 mb-6 text-xs flex items-center justify-between">
++                  <div className="text-left">
++                    <span className="text-gray-500 dark:text-gray-400">推荐人专属邀请码：</span>
++                    <div className="font-mono font-bold text-sm text-blue-600 dark:text-blue-400 mt-0.5">
++                      {publicData.user_code}
++                    </div>
++                  </div>
++                  <button
++                    onClick={copyReferralLink}
++                    className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-all flex items-center gap-1"
++                  >
++                    {copiedLink ? <IconCheck size={14} /> : <IconCopy size={14} />}
++                    <span>{copiedLink ? '已复制' : '复制码'}</span>
++                  </button>
++                </div>
++              )}
++
++              {/* 福利权益清单 */}
++              <div className="w-full bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 rounded-2xl p-5 mb-6 text-left text-xs space-y-3">
++                <div className="flex items-start gap-3">
++                  <div className="w-5 h-5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 font-bold">
++                    ✓
++                  </div>
++                  <div className="text-gray-600 dark:text-gray-300">
++                    <strong>双方各获 24 小时 Pro 时长</strong>：输入专属码激活即可立即领取。
++                  </div>
++                </div>
++                <div className="flex items-start gap-3">
++                  <div className="w-5 h-5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 font-bold">
++                    ✓
++                  </div>
++                  <div className="text-gray-600 dark:text-gray-300">
++                    <strong>满 3 单自动升级永久 Pro</strong>：无需付费即可解锁终身会员。
++                  </div>
++                </div>
++                <div className="flex items-start gap-3">
++                  <div className="w-5 h-5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 font-bold">
++                    ✓
++                  </div>
++                  <div className="text-gray-600 dark:text-gray-300">
++                    <strong>高达 40% 现金返佣</strong>：0 门槛秒级入账，满 $30 USD 随时提现至支付宝或 Wise。
++                  </div>
++                </div>
++              </div>
++
++              {/* 动作按钮 */}
++              <div className="w-full flex flex-col gap-3">
++                <Link
++                  href="https://chromewebstore.google.com"
++                  target="_blank"
++                  rel="noopener noreferrer"
++                  className="w-full py-3.5 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold text-sm transition-all shadow-md flex items-center justify-center gap-2"
++                >
++                  <span>前往安装 Chrome 扩展</span>
++                  <IconArrowRight size={16} />
++                </Link>
++                <button
++                  onClick={() => setShowLoginModal(true)}
++                  className="w-full py-3 px-4 rounded-2xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-medium text-xs transition-all flex items-center justify-center gap-1.5"
++                >
++                  <IconLock size={14} />
++                  <span>我是推荐人，登录收益中心</span>
++                </button>
++              </div>
++            </div>
++          </div>
++        )}
++      </main>
++
++      {/* ==========================================
++       * 弹窗 1: 首次进入地域选择引导弹窗
++       * ========================================== */}
++      {showRegionModal && (
++        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
++          <div className="w-full max-w-md bg-white dark:bg-[#1E1E20] border border-black/[0.08] dark:border-white/[0.08] rounded-3xl p-6 sm:p-8 shadow-2xl space-y-5">
++            <div className="text-center">
++              <div className="w-12 h-12 rounded-2xl bg-blue-500/10 text-blue-600 mx-auto flex items-center justify-center mb-3">
++                <IconWorld size={24} />
++              </div>
++              <h3 className="text-lg font-bold">请选择您的提现结算区域</h3>
++              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
++                根据您的常驻收款银行选择，随时可在顶部导航栏自由切换
++              </p>
++            </div>
++
++            <div className="space-y-3">
++              <button
++                onClick={() => handleSelectRegion('alipay')}
++                className="w-full p-4 rounded-2xl border border-gray-200 dark:border-gray-700 hover:border-blue-500 dark:hover:border-blue-500 bg-gray-50 hover:bg-blue-50/50 dark:bg-gray-800 dark:hover:bg-gray-800/80 transition-all text-left flex items-center gap-3.5 group"
++              >
++                <span className="text-2xl">🇨🇳</span>
++                <div className="flex-1">
++                  <div className="font-bold text-sm text-gray-900 dark:text-gray-100 group-hover:text-blue-600 dark:group-hover:text-blue-400">
++                    中国大陆 (支付宝打款)
++                  </div>
++                  <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
++                    人民币按公开市场实时汇率等值发放，免手续费
++                  </div>
++                </div>
++              </button>
++
++              <button
++                onClick={() => handleSelectRegion('wise')}
++                className="w-full p-4 rounded-2xl border border-gray-200 dark:border-gray-700 hover:border-blue-500 dark:hover:border-blue-500 bg-gray-50 hover:bg-blue-50/50 dark:bg-gray-800 dark:hover:bg-gray-800/80 transition-all text-left flex items-center gap-3.5 group"
++              >
++                <span className="text-2xl">🌐</span>
++                <div className="flex-1">
++                  <div className="font-bold text-sm text-gray-900 dark:text-gray-100 group-hover:text-blue-600 dark:group-hover:text-blue-400">
++                    国际海外 (Wise 本地银行)
++                  </div>
++                  <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
++                    支持 USD / EUR / GBP / AUD / CAD 等原币直达
++                  </div>
++                </div>
++              </button>
++            </div>
++          </div>
++        </div>
++      )}
++
++      {/* ==========================================
++       * 弹窗 2: 方案 A 首次设置提现安全密码
++       * ========================================== */}
++      {showInitPwdModal && (
++        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200">
++          <div className="w-full max-w-md bg-white dark:bg-[#1E1E20] border border-black/[0.08] dark:border-white/[0.08] rounded-3xl p-6 sm:p-8 shadow-2xl space-y-5">
++            <div className="text-center">
++              <div className="w-12 h-12 rounded-2xl bg-blue-500/10 text-blue-600 mx-auto flex items-center justify-center mb-3">
++                <IconShieldCheck size={26} stroke={2.5} />
++              </div>
++              <h3 className="text-lg font-bold">设置提现安全密码</h3>
++              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 leading-relaxed">
++                为确保您的返佣资金安全，请设定专属提现密码。此后在手机或其他设备上，可凭此密码直接登录。
++              </p>
++            </div>
++
++            <div className="bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 rounded-2xl p-3.5 text-xs space-y-1.5 text-left">
++              <div className="flex justify-between text-gray-500">
++                <span>绑定账号：</span>
++                <span className="font-medium text-gray-900 dark:text-gray-100">
++                  {authData?.email || authData?.user_id}
++                </span>
++              </div>
++              <div className="flex justify-between text-gray-500">
++                <span>专属邀请码：</span>
++                <span className="font-mono font-bold text-gray-900 dark:text-gray-100">
++                  {authData?.user_code}
++                </span>
++              </div>
++            </div>
++
++            <div className="space-y-3 text-left">
++              <div>
++                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                  设置提现安全密码 (6~32 位) <span className="text-red-500">*</span>
++                </label>
++                <div className="relative">
++                  <input
++                    type={showInitPwd ? 'text' : 'password'}
++                    placeholder="请输入 6~32 位安全密码"
++                    value={initPassword}
++                    onChange={(e) => setInitPassword(e.target.value)}
++                    className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs focus:ring-2 focus:ring-blue-500 outline-none pr-10"
++                  />
++                  <button
++                    type="button"
++                    onClick={() => setShowInitPwd(!showInitPwd)}
++                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
++                  >
++                    {showInitPwd ? <IconEyeOff size={16} /> : <IconEye size={16} />}
++                  </button>
++                </div>
++              </div>
++
++              <div>
++                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                  确认提现安全密码 <span className="text-red-500">*</span>
++                </label>
++                <input
++                  type={showInitPwd ? 'text' : 'password'}
++                  placeholder="请再次输入确认密码"
++                  value={initConfirmPassword}
++                  onChange={(e) => setInitConfirmPassword(e.target.value)}
++                  className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs focus:ring-2 focus:ring-blue-500 outline-none"
++                />
++              </div>
++            </div>
++
++            <button
++              onClick={handleInitPassword}
++              disabled={initPwdSubmitting}
++              className="w-full py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
++            >
++              {initPwdSubmitting ? (
++                <>
++                  <IconLoader2 size={16} className="animate-spin" />
++                  <span>正在初始化密码...</span>
++                </>
++              ) : (
++                <span>确认完成设置</span>
++              )}
++            </button>
++          </div>
++        </div>
++      )}
++
++      {/* ==========================================
++       * 弹窗 3: 推荐人收益中心登录弹窗 (Mobile/Guest)
++       * ========================================== */}
++      {showLoginModal && (
++        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
++          <div className="w-full max-w-md bg-white dark:bg-[#1E1E20] border border-black/[0.08] dark:border-white/[0.08] rounded-3xl p-6 sm:p-8 shadow-2xl space-y-5 relative">
++            <button
++              onClick={() => setShowLoginModal(false)}
++              className="absolute right-4 top-4 p-1.5 rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
++            >
++              <IconX size={18} />
++            </button>
++
++            <div className="text-center">
++              <div className="w-12 h-12 rounded-2xl bg-blue-500/10 text-blue-600 mx-auto flex items-center justify-center mb-3">
++                <IconKey size={24} />
++              </div>
++              <h3 className="text-lg font-bold">推荐人登录</h3>
++              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
++                请输入您的 Notion 注册邮箱、专属邀请码与提现安全密码
++              </p>
++            </div>
++
++            <div className="space-y-3.5 text-left">
++              <div>
++                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                  Notion 注册邮箱 <span className="text-red-500">*</span>
++                </label>
++                <input
++                  type="email"
++                  placeholder="例如: yourname@example.com"
++                  value={loginEmail}
++                  onChange={(e) => setLoginEmail(e.target.value)}
++                  className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs focus:ring-2 focus:ring-blue-500 outline-none"
++                />
++              </div>
++
++              <div>
++                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                  专属邀请码 (User Code) <span className="text-red-500">*</span>
++                </label>
++                <input
++                  type="text"
++                  placeholder="例如: ONE-8B9C0D2E"
++                  value={loginUserCode}
++                  onChange={(e) => setLoginUserCode(e.target.value.toUpperCase())}
++                  className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-mono uppercase focus:ring-2 focus:ring-blue-500 outline-none"
++                />
++              </div>
++
++              <div>
++                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                  提现安全密码 <span className="text-red-500">*</span>
++                </label>
++                <div className="relative">
++                  <input
++                    type={showLoginPwd ? 'text' : 'password'}
++                    placeholder="请输入安全密码"
++                    value={loginPassword}
++                    onChange={(e) => setLoginPassword(e.target.value)}
++                    className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs focus:ring-2 focus:ring-blue-500 outline-none pr-10"
++                  />
++                  <button
++                    type="button"
++                    onClick={() => setShowLoginPwd(!showLoginPwd)}
++                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
++                  >
++                    {showLoginPwd ? <IconEyeOff size={16} /> : <IconEye size={16} />}
++                  </button>
++                </div>
++              </div>
++            </div>
++
++            <button
++              onClick={handleLoginSubmit}
++              disabled={loginSubmitting}
++              className="w-full py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
++            >
++              {loginSubmitting ? (
++                <>
++                  <IconLoader2 size={16} className="animate-spin" />
++                  <span>正在登录...</span>
++                </>
++              ) : (
++                <span>立即登录收益中心</span>
++              )}
++            </button>
++          </div>
++        </div>
++      )}
++
++      {/* ==========================================
++       * 弹窗 4: 渐进式修改密码弹窗 (原密码改密 / 邮箱验证码重置)
++       * ========================================== */}
++      {showChangePwdModal && (
++        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
++          <div className="w-full max-w-md bg-white dark:bg-[#1E1E20] border border-black/[0.08] dark:border-white/[0.08] rounded-3xl p-6 sm:p-8 shadow-2xl space-y-5 relative">
++            <button
++              onClick={() => {
++                setShowChangePwdModal(false)
++                setPwdStep('normal')
++              }}
++              className="absolute right-4 top-4 p-1.5 rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
++            >
++              <IconX size={18} />
++            </button>
++
++            <div className="text-center">
++              <div className="w-12 h-12 rounded-2xl bg-blue-500/10 text-blue-600 mx-auto flex items-center justify-center mb-3">
++                <IconLock size={24} />
++              </div>
++              <h3 className="text-lg font-bold">
++                {pwdStep === 'normal' ? '修改提现安全密码' : '通过邮箱验证码重置密码'}
++              </h3>
++              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
++                {pwdStep === 'normal'
++                  ? '输入原密码校验后设置新提现密码'
++                  : '原密码输错达 5 次已触发安全保护，请通过 Notion 邮箱验证码重置'}
++              </p>
++            </div>
++
++            {pwdStep === 'otp' && (
++              <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-3.5 text-xs text-amber-800 dark:text-amber-300 leading-relaxed text-left flex items-start gap-2">
++                <IconAlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-600" />
++                <span>已向您的 Notion 注册邮箱发送 6 位安全验证码，有效期 5 分钟。</span>
++              </div>
++            )}
++
++            <div className="space-y-3.5 text-left">
++              {pwdStep === 'normal' ? (
++                <div>
++                  <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                    原提现安全密码 <span className="text-red-500">*</span>
++                  </label>
++                  <div className="relative">
++                    <input
++                      type={showOldPwd ? 'text' : 'password'}
++                      placeholder="请输入当前原密码"
++                      value={oldPassword}
++                      onChange={(e) => setOldPassword(e.target.value)}
++                      className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs focus:ring-2 focus:ring-blue-500 outline-none pr-10"
++                    />
++                    <button
++                      type="button"
++                      onClick={() => setShowOldPwd(!showOldPwd)}
++                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
++                    >
++                      {showOldPwd ? <IconEyeOff size={16} /> : <IconEye size={16} />}
++                    </button>
++                  </div>
++                </div>
++              ) : (
++                <div>
++                  <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                    邮箱 6 位验证码 <span className="text-red-500">*</span>
++                  </label>
++                  <div className="flex gap-2">
++                    <input
++                      type="text"
++                      maxLength={6}
++                      placeholder="请输入 6 位数字验证码"
++                      value={pwdOtpCode}
++                      onChange={(e) => setPwdOtpCode(e.target.value)}
++                      className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-mono font-bold tracking-widest focus:ring-2 focus:ring-blue-500 outline-none"
++                    />
++                    <button
++                      type="button"
++                      onClick={handleSendPwdOtp}
++                      disabled={pwdOtpCooldown > 0 || pwdSendingOtp}
++                      className="shrink-0 px-3 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-xs font-medium text-blue-600 dark:text-blue-400 disabled:opacity-50 transition-colors"
++                    >
++                      {pwdOtpCooldown > 0 ? `${pwdOtpCooldown}s 后重发` : pwdSendingOtp ? '发送中...' : '发送验证码'}
++                    </button>
++                  </div>
++                </div>
++              )}
++
++              <div>
++                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                  新提现安全密码 (6~32 位) <span className="text-red-500">*</span>
++                </label>
++                <div className="relative">
++                  <input
++                    type={showNewPwd ? 'text' : 'password'}
++                    placeholder="请输入新密码"
++                    value={newPassword}
++                    onChange={(e) => setNewPassword(e.target.value)}
++                    className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs focus:ring-2 focus:ring-blue-500 outline-none pr-10"
++                  />
++                  <button
++                    type="button"
++                    onClick={() => setShowNewPwd(!showNewPwd)}
++                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
++                  >
++                    {showNewPwd ? <IconEyeOff size={16} /> : <IconEye size={16} />}
++                  </button>
++                </div>
++              </div>
++
++              <div>
++                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                  确认新提现密码 <span className="text-red-500">*</span>
++                </label>
++                <input
++                  type={showNewPwd ? 'text' : 'password'}
++                  placeholder="请再次输入新密码"
++                  value={confirmNewPassword}
++                  onChange={(e) => setConfirmNewPassword(e.target.value)}
++                  className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs focus:ring-2 focus:ring-blue-500 outline-none"
++                />
++              </div>
++            </div>
++
++            <button
++              onClick={handleChangePasswordSubmit}
++              disabled={pwdSubmitting}
++              className="w-full py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
++            >
++              {pwdSubmitting ? (
++                <>
++                  <IconLoader2 size={16} className="animate-spin" />
++                  <span>正在提交...</span>
++                </>
++              ) : (
++                <span>{pwdStep === 'normal' ? '确认修改密码' : '验证并重置密码'}</span>
++              )}
++            </button>
++          </div>
++        </div>
++      )}
++
++      {/* ==========================================
++       * 弹窗 5: 更换收款支付宝账号弹窗 (需邮箱验证码)
++       * ========================================== */}
++      {showRebindAlipayModal && (
++        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
++          <div className="w-full max-w-md bg-white dark:bg-[#1E1E20] border border-black/[0.08] dark:border-white/[0.08] rounded-3xl p-6 sm:p-8 shadow-2xl space-y-5 relative">
++            <button
++              onClick={() => setShowRebindAlipayModal(false)}
++              className="absolute right-4 top-4 p-1.5 rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
++            >
++              <IconX size={18} />
++            </button>
++
++            <div className="text-center">
++              <div className="w-12 h-12 rounded-2xl bg-blue-500/10 text-blue-600 mx-auto flex items-center justify-center mb-3">
++                <IconRefresh size={24} />
++              </div>
++              <h3 className="text-lg font-bold">更换收款支付宝账号</h3>
++              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
++                为防恶意篡改，换绑收款账号需校验 Notion 注册邮箱验证码
++              </p>
++            </div>
++
++            <div className="space-y-3.5 text-left">
++              <div>
++                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                  新支付宝账号 (手机号或邮箱) <span className="text-red-500">*</span>
++                </label>
++                <input
++                  type="text"
++                  placeholder="例如: 13900000000"
++                  value={rebindAlipayAccount}
++                  onChange={(e) => setRebindAlipayAccount(e.target.value)}
++                  className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs focus:ring-2 focus:ring-blue-500 outline-none"
++                />
++              </div>
++
++              <div>
++                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                  真实姓名 (与新支付宝认证一致) <span className="text-red-500">*</span>
++                </label>
++                <input
++                  type="text"
++                  placeholder="例如: 李四"
++                  value={rebindRealName}
++                  onChange={(e) => setRebindRealName(e.target.value)}
++                  className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs focus:ring-2 focus:ring-blue-500 outline-none"
++                />
++              </div>
++
++              <div>
++                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
++                  邮箱 6 位验证码 <span className="text-red-500">*</span>
++                </label>
++                <div className="flex gap-2">
++                  <input
++                    type="text"
++                    maxLength={6}
++                    placeholder="6 位数字验证码"
++                    value={rebindVerifyCode}
++                    onChange={(e) => setRebindVerifyCode(e.target.value)}
++                    className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-mono font-bold tracking-widest focus:ring-2 focus:ring-blue-500 outline-none"
++                  />
++                  <button
++                    type="button"
++                    onClick={handleSendRebindOtp}
++                    disabled={rebindCooldown > 0 || rebindSendingOtp}
++                    className="shrink-0 px-3 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-xs font-medium text-blue-600 dark:text-blue-400 disabled:opacity-50 transition-colors"
++                  >
++                    {rebindCooldown > 0 ? `${rebindCooldown}s 后重发` : rebindSendingOtp ? '发送中...' : '发送验证码'}
++                  </button>
++                </div>
++              </div>
++            </div>
++
++            <button
++              onClick={handleRebindAlipaySubmit}
++              disabled={rebindSubmitting}
++              className="w-full py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
++            >
++              {rebindSubmitting ? (
++                <>
++                  <IconLoader2 size={16} className="animate-spin" />
++                  <span>正在提交换绑...</span>
++                </>
++              ) : (
++                <span>确认换绑支付宝</span>
++              )}
++            </button>
++          </div>
++        </div>
++      )}
++
++      {/* 页脚版权与免责 */}
++      <footer className="mt-auto border-t border-black/[0.06] dark:border-white/[0.08] py-8 text-center text-xs text-gray-400 dark:text-gray-500 space-y-2">
++        <p>Notion 智能剪藏 (Notion Clipper) · 推广合伙人与收益结算中心</p>
++        <p className="text-[11px] text-gray-400/80">
++          Global USD Standard Ledger · Direct Payout via Alipay & Wise Cross-Border Network
++        </p>
++      </footer>
++    </div>
++  )
++}

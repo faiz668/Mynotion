@@ -1,0 +1,1174 @@
+diff --git a/__tests__/pages/api/affiliate/password.test.js b/__tests__/pages/api/affiliate/password.test.js
+new file mode 100644
+index 000000000..51ac78743
+--- /dev/null
++++ b/__tests__/pages/api/affiliate/password.test.js
+@@ -0,0 +1,649 @@
++import handler from '@/pages/api/affiliate/password'
++import {
++  verifyServerToken,
++  getNotionClient,
++  hashPasswordScrypt,
++  verifyPasswordScrypt,
++  signLicenseToken,
++  getLedgerCache,
++  setLedgerCache,
++  delLedgerCache
++} from '@/lib/notion-clipper-ledger'
++import { redisClient } from '@/lib/cache/redis_cache'
++import crypto from 'crypto'
++
++jest.mock('@/lib/notion-clipper-ledger', () => ({
++  verifyServerToken: jest.fn(),
++  getNotionClient: jest.fn(),
++  hashPasswordScrypt: jest.fn(),
++  verifyPasswordScrypt: jest.fn(),
++  signLicenseToken: jest.fn(),
++  getLedgerCache: jest.fn().mockResolvedValue(null),
++  setLedgerCache: jest.fn().mockResolvedValue(),
++  delLedgerCache: jest.fn().mockResolvedValue()
++}))
++
++jest.mock('@/lib/cache/redis_cache', () => ({
++  redisClient: {
++    get: jest.fn(),
++    set: jest.fn(),
++    del: jest.fn()
++  }
++}))
++
++describe('POST /api/affiliate/password', () => {
++  let req, res, mockNotionClient
++
++  beforeEach(() => {
++    jest.clearAllMocks()
++
++    mockNotionClient = {
++      databases: {
++        query: jest.fn()
++      },
++      pages: {
++        update: jest.fn().mockResolvedValue({})
++      }
++    }
++    getNotionClient.mockReturnValue(mockNotionClient)
++    process.env.NOTION_CLIPPER_DATABASE_ID = 'mock-db-id'
++
++    req = {
++      method: 'POST',
++      headers: {},
++      body: {}
++    }
++
++    res = {
++      setHeader: jest.fn(),
++      status: jest.fn().mockReturnThis(),
++      json: jest.fn().mockReturnThis(),
++      end: jest.fn().mockReturnThis()
++    }
++  })
++
++  describe('CORS and HTTP Method Guards', () => {
++    it('should handle OPTIONS preflight request for CORS', async () => {
++      req.method = 'OPTIONS'
++      await handler(req, res)
++      expect(res.setHeader).toHaveBeenCalledWith('Access-Control-Allow-Origin', '*')
++      expect(res.setHeader).toHaveBeenCalledWith('Access-Control-Allow-Methods', 'POST, OPTIONS')
++      expect(res.setHeader).toHaveBeenCalledWith('Access-Control-Allow-Headers', 'Content-Type, Authorization')
++      expect(res.status).toHaveBeenCalledWith(200)
++      expect(res.end).toHaveBeenCalled()
++    })
++
++    it('should reject non-POST methods with 405', async () => {
++      req.method = 'GET'
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(405)
++      expect(res.json).toHaveBeenCalledWith({ ok: false, error: 'Method Not Allowed' })
++    })
++
++    it('should reject unknown action with 400', async () => {
++      req.body = { action: 'invalid_action' }
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith({ ok: false, error: '无效的操作指令' })
++    })
++  })
++
++  describe("action: 'init' (Initial Password Setup)", () => {
++    beforeEach(() => {
++      req.body = {
++        action: 'init',
++        token: 'LIC2.valid.payload.sig',
++        password: 'Password123!',
++        confirm_password: 'Password123!'
++      }
++    })
++
++    it('should reject missing or invalid token with 401', async () => {
++      verifyServerToken.mockReturnValueOnce({ valid: false })
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(401)
++      expect(res.json).toHaveBeenCalledWith({ ok: false, error: '未授权或 Token 无效' })
++    })
++
++    it('should reject missing password or confirm_password with 400', async () => {
++      verifyServerToken.mockReturnValueOnce({ valid: true, active: true, userId: 'uid-123' })
++      req.body.confirm_password = ''
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ ok: false, error: expect.stringContaining('密码') }))
++    })
++
++    it('should reject mismatched passwords with 400', async () => {
++      verifyServerToken.mockReturnValueOnce({ valid: true, active: true, userId: 'uid-123' })
++      req.body.confirm_password = 'DifferentPassword123'
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith({ ok: false, error: '两次输入的密码不一致' })
++    })
++
++    it('should reject password shorter than 6 characters with 400', async () => {
++      verifyServerToken.mockReturnValueOnce({ valid: true, active: true, userId: 'uid-123' })
++      req.body.password = '12345'
++      req.body.confirm_password = '12345'
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ ok: false, error: expect.stringContaining('6') }))
++    })
++
++    it('should reject if user record is not found in Notion DB', async () => {
++      verifyServerToken.mockReturnValueOnce({ valid: true, active: true, userId: 'uid-123', userCode: 'ONE-8B9C0D' })
++      mockNotionClient.databases.query.mockResolvedValueOnce({ results: [] })
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith({ ok: false, error: '未找到对应用户记录' })
++    })
++
++    it('should reject if password has already been set', async () => {
++      verifyServerToken.mockReturnValueOnce({ valid: true, active: true, userId: 'uid-123' })
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-123',
++            properties: {
++              提现密码: { rich_text: [{ plain_text: 'salt:existinghash' }] }
++            }
++          }
++        ]
++      })
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith({ ok: false, error: '安全密码已设置过，无需重复初始化' })
++    })
++
++    it('should successfully hash password, update Notion DB, and return 200', async () => {
++      verifyServerToken.mockReturnValueOnce({ valid: true, active: true, userId: 'uid-123', userCode: 'ONE-8B9C0D' })
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-123',
++            properties: {
++              提现密码: { rich_text: [] }
++            }
++          }
++        ]
++      })
++      hashPasswordScrypt.mockReturnValueOnce('salt123:hashedDerivedKeyHex')
++
++      await handler(req, res)
++
++      expect(hashPasswordScrypt).toHaveBeenCalledWith('Password123!')
++      expect(mockNotionClient.pages.update).toHaveBeenCalledWith({
++        page_id: 'page-123',
++        properties: {
++          提现密码: {
++            rich_text: [{ type: 'text', text: { content: 'salt123:hashedDerivedKeyHex' } }]
++          }
++        }
++      })
++      expect(res.status).toHaveBeenCalledWith(200)
++      expect(res.json).toHaveBeenCalledWith({ ok: true, message: '提现安全密码设置成功' })
++    })
++
++    it('should accept Bearer token in Authorization header', async () => {
++      delete req.body.token
++      req.headers.authorization = 'Bearer LIC2.header.token.sig'
++      verifyServerToken.mockReturnValueOnce({ valid: true, active: true, userId: 'uid-123' })
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-123',
++            properties: {
++              提现密码: { rich_text: [] }
++            }
++          }
++        ]
++      })
++      hashPasswordScrypt.mockReturnValueOnce('salt123:hashedDerivedKeyHex')
++
++      await handler(req, res)
++
++      expect(verifyServerToken).toHaveBeenCalledWith('LIC2.header.token.sig')
++      expect(res.status).toHaveBeenCalledWith(200)
++      expect(res.json).toHaveBeenCalledWith({ ok: true, message: '提现安全密码设置成功' })
++    })
++  })
++
++  describe("action: 'login' (Multi-Device Password Login)", () => {
++    beforeEach(() => {
++      req.body = {
++        action: 'login',
++        email: 'user@example.com',
++        user_code: 'ONE-8B9C0D',
++        password: 'Password123!'
++      }
++    })
++
++    it('should reject missing email, user_code, or password with 400', async () => {
++      req.body.password = ''
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ ok: false, error: expect.stringContaining('请输入') }))
++    })
++
++    it('should reject if user code is not found in Notion DB', async () => {
++      mockNotionClient.databases.query.mockResolvedValueOnce({ results: [] })
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith({ ok: false, error: '用户不存在或信息不匹配' })
++    })
++
++    it('should reject if email does not match Notion record', async () => {
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-123',
++            properties: {
++              邮箱: { email: 'different@example.com' },
++              专属码: { title: [{ plain_text: 'ONE-8B9C0D' }] },
++              提现密码: { rich_text: [{ plain_text: 'salt:hash' }] }
++            }
++          }
++        ]
++      })
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith({ ok: false, error: '邮箱与专属码不匹配' })
++    })
++
++    it('should reject if account has not set password yet', async () => {
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-123',
++            properties: {
++              邮箱: { email: 'user@example.com' },
++              专属码: { title: [{ plain_text: 'ONE-8B9C0D' }] },
++              提现密码: { rich_text: [] }
++            }
++          }
++        ]
++      })
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith({ ok: false, error: '该账号尚未设置提现密码，请先通过插件外跳设置' })
++    })
++
++    it('should reject if password does not match stored hash', async () => {
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-123',
++            properties: {
++              邮箱: { email: 'user@example.com' },
++              专属码: { title: [{ plain_text: 'ONE-8B9C0D' }] },
++              提现密码: { rich_text: [{ plain_text: 'salt:realhash' }] }
++            }
++          }
++        ]
++      })
++      verifyPasswordScrypt.mockReturnValueOnce(false)
++
++      await handler(req, res)
++
++      expect(verifyPasswordScrypt).toHaveBeenCalledWith('Password123!', 'salt:realhash')
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith({ ok: false, error: '提现密码错误' })
++    })
++
++    it('should successfully verify password, sign session token, and return 200', async () => {
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-123',
++            properties: {
++              Notion用户ID: { rich_text: [{ plain_text: 'uid-abc-123' }] },
++              邮箱: { email: 'user@example.com' },
++              专属码: { title: [{ plain_text: 'ONE-8B9C0D' }] },
++              提现密码: { rich_text: [{ plain_text: 'salt:realhash' }] },
++              授权状态: { select: { name: 'permanent_pro' } }
++            }
++          }
++        ]
++      })
++      verifyPasswordScrypt.mockReturnValueOnce(true)
++      signLicenseToken.mockReturnValueOnce('LIC2.new.session.token')
++
++      await handler(req, res)
++
++      expect(verifyPasswordScrypt).toHaveBeenCalledWith('Password123!', 'salt:realhash')
++      expect(signLicenseToken).toHaveBeenCalledWith(
++        expect.objectContaining({
++          userId: 'uid-abc-123',
++          userCode: 'ONE-8B9C0D'
++        })
++      )
++      expect(res.status).toHaveBeenCalledWith(200)
++      expect(res.json).toHaveBeenCalledWith({
++        ok: true,
++        session_token: 'LIC2.new.session.token',
++        user_code: 'ONE-8B9C0D',
++        message: '登录成功'
++      })
++    })
++  })
++
++  describe("action: 'change_with_old' (Normal Password Change)", () => {
++    beforeEach(() => {
++      req.body = {
++        action: 'change_with_old',
++        user_code: 'ONE-8B9C0D',
++        email: 'user@example.com',
++        old_password: 'OldPassword123!',
++        new_password: 'NewPassword123!',
++        confirm_password: 'NewPassword123!'
++      }
++    })
++
++    it('should reject missing new_password or confirm_password with 400', async () => {
++      req.body.confirm_password = ''
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ ok: false, error: expect.stringContaining('新密码') }))
++    })
++
++    it('should reject mismatched new_password and confirm_password with 400', async () => {
++      req.body.confirm_password = 'MismatchNewPassword'
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith({ ok: false, error: '两次输入的新密码不一致' })
++    })
++
++    it('should reject new_password length < 6 with 400', async () => {
++      req.body.new_password = '12345'
++      req.body.confirm_password = '12345'
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ ok: false, error: expect.stringContaining('6') }))
++    })
++
++    it('should reject if error count >= 5 and require email verification', async () => {
++      redisClient.get.mockResolvedValueOnce('5')
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-123',
++            properties: {
++              专属码: { title: [{ plain_text: 'ONE-8B9C0D' }] },
++              邮箱: { email: 'user@example.com' },
++              提现密码: { rich_text: [{ plain_text: 'salt:oldhash' }] }
++            }
++          }
++        ]
++      })
++
++      await handler(req, res)
++
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith({
++        ok: false,
++        require_email_verify: true,
++        error: '原密码已连续输错 5 次，已触发安全保护，请通过邮箱验证码重置密码'
++      })
++    })
++
++    it('should increment error count on wrong old password and return remaining attempts', async () => {
++      redisClient.get.mockResolvedValueOnce('2')
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-123',
++            properties: {
++              专属码: { title: [{ plain_text: 'ONE-8B9C0D' }] },
++              邮箱: { email: 'user@example.com' },
++              提现密码: { rich_text: [{ plain_text: 'salt:oldhash' }] }
++            }
++          }
++        ]
++      })
++      verifyPasswordScrypt.mockReturnValueOnce(false)
++
++      await handler(req, res)
++
++      expect(redisClient.set).toHaveBeenCalledWith('cache:pwd_err:ONE-8B9C0D', '3', 'EX', 86400)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith({
++        ok: false,
++        error: '原密码错误，还可尝试 2 次'
++      })
++    })
++
++    it('should trigger require_email_verify when error count reaches 5 on current attempt', async () => {
++      redisClient.get.mockResolvedValueOnce('4')
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-123',
++            properties: {
++              专属码: { title: [{ plain_text: 'ONE-8B9C0D' }] },
++              邮箱: { email: 'user@example.com' },
++              提现密码: { rich_text: [{ plain_text: 'salt:oldhash' }] }
++            }
++          }
++        ]
++      })
++      verifyPasswordScrypt.mockReturnValueOnce(false)
++
++      await handler(req, res)
++
++      expect(redisClient.set).toHaveBeenCalledWith('cache:pwd_err:ONE-8B9C0D', '5', 'EX', 86400)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith({
++        ok: false,
++        require_email_verify: true,
++        error: '原密码已连续输错 5 次，已触发安全保护，请通过邮箱验证码重置密码'
++      })
++    })
++
++    it('should reset error count, update Notion DB with new hash on correct old password', async () => {
++      redisClient.get.mockResolvedValueOnce('2')
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-123',
++            properties: {
++              专属码: { title: [{ plain_text: 'ONE-8B9C0D' }] },
++              邮箱: { email: 'user@example.com' },
++              提现密码: { rich_text: [{ plain_text: 'salt:oldhash' }] }
++            }
++          }
++        ]
++      })
++      verifyPasswordScrypt.mockReturnValueOnce(true)
++      hashPasswordScrypt.mockReturnValueOnce('saltNew:newDerivedHash')
++
++      await handler(req, res)
++
++      expect(redisClient.del).toHaveBeenCalledWith('cache:pwd_err:ONE-8B9C0D')
++      expect(hashPasswordScrypt).toHaveBeenCalledWith('NewPassword123!')
++      expect(mockNotionClient.pages.update).toHaveBeenCalledWith({
++        page_id: 'page-123',
++        properties: {
++          提现密码: {
++            rich_text: [{ type: 'text', text: { content: 'saltNew:newDerivedHash' } }]
++          }
++        }
++      })
++      expect(res.status).toHaveBeenCalledWith(200)
++      expect(res.json).toHaveBeenCalledWith({ ok: true, message: '密码修改成功' })
++    })
++
++    it('should support identity authentication via Bearer token', async () => {
++      delete req.body.email
++      delete req.body.user_code
++      req.headers.authorization = 'Bearer LIC2.valid.token'
++      verifyServerToken.mockReturnValueOnce({ valid: true, active: true, userId: 'uid-123', userCode: 'ONE-8B9C0D' })
++
++      redisClient.get.mockResolvedValueOnce(null)
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-123',
++            properties: {
++              专属码: { title: [{ plain_text: 'ONE-8B9C0D' }] },
++              Notion用户ID: { rich_text: [{ plain_text: 'uid-123' }] },
++              提现密码: { rich_text: [{ plain_text: 'salt:oldhash' }] }
++            }
++          }
++        ]
++      })
++      verifyPasswordScrypt.mockReturnValueOnce(true)
++      hashPasswordScrypt.mockReturnValueOnce('saltNew:newDerivedHash')
++
++      await handler(req, res)
++
++      expect(verifyServerToken).toHaveBeenCalledWith('LIC2.valid.token')
++      expect(res.status).toHaveBeenCalledWith(200)
++      expect(res.json).toHaveBeenCalledWith({ ok: true, message: '密码修改成功' })
++    })
++  })
++
++  describe("action: 'reset_with_code' (Progressive OTP Password Reset)", () => {
++    beforeEach(() => {
++      req.body = {
++        action: 'reset_with_code',
++        email: 'user@example.com',
++        user_code: 'ONE-8B9C0D',
++        verify_code: '123456',
++        new_password: 'NewResetPassword123!',
++        confirm_password: 'NewResetPassword123!'
++      }
++    })
++
++    it('should reject missing email, user_code, or verify_code with 400', async () => {
++      req.body.verify_code = ''
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ ok: false, error: expect.stringContaining('验证码') }))
++    })
++
++    it('should reject missing or mismatched new passwords with 400', async () => {
++      req.body.confirm_password = 'DifferentPassword'
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith({ ok: false, error: '两次输入的新密码不一致' })
++    })
++
++    it('should reject if user record is not found in Notion DB', async () => {
++      mockNotionClient.databases.query.mockResolvedValueOnce({ results: [] })
++      await handler(req, res)
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith({ ok: false, error: '未找到对应用户记录' })
++    })
++
++    it('should reject if verify_code is expired or not in Redis', async () => {
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-123',
++            properties: {
++              邮箱: { email: 'user@example.com' },
++              专属码: { title: [{ plain_text: 'ONE-8B9C0D' }] }
++            }
++          }
++        ]
++      })
++      redisClient.get.mockResolvedValue(null)
++
++      await handler(req, res)
++
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ ok: false, error: expect.stringContaining('过期') }))
++    })
++
++    it('should increment attempt count when verify_code is incorrect', async () => {
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-123',
++            properties: {
++              Notion用户ID: { rich_text: [{ plain_text: 'uid-123' }] },
++              邮箱: { email: 'user@example.com' },
++              专属码: { title: [{ plain_text: 'ONE-8B9C0D' }] }
++            }
++          }
++        ]
++      })
++
++      const correctHash = crypto.createHash('sha256').update('888888').digest('hex')
++      redisClient.get.mockResolvedValue(JSON.stringify({ hash: correctHash, attempts: 1 }))
++
++      req.body.verify_code = '123456' // wrong code
++
++      await handler(req, res)
++
++      expect(redisClient.set).toHaveBeenCalledWith(
++        expect.stringContaining('user@example.com'),
++        expect.stringContaining('"attempts":2'),
++        'EX',
++        expect.any(Number)
++      )
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith({ ok: false, error: '验证码错误，请重新输入' })
++    })
++
++    it('should burn verify_code when wrong attempts reach 3', async () => {
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-123',
++            properties: {
++              Notion用户ID: { rich_text: [{ plain_text: 'uid-123' }] },
++              邮箱: { email: 'user@example.com' },
++              专属码: { title: [{ plain_text: 'ONE-8B9C0D' }] }
++            }
++          }
++        ]
++      })
++
++      const correctHash = crypto.createHash('sha256').update('888888').digest('hex')
++      redisClient.get.mockResolvedValue(JSON.stringify({ hash: correctHash, attempts: 2 }))
++
++      req.body.verify_code = '123456' // 3rd wrong attempt
++
++      await handler(req, res)
++
++      expect(redisClient.del).toHaveBeenCalled()
++      expect(res.status).toHaveBeenCalledWith(400)
++      expect(res.json).toHaveBeenCalledWith({ ok: false, error: '验证码错误次数过多已作废，请重新获取' })
++    })
++
++    it('should successfully reset password, clear error counter and OTP on valid code', async () => {
++      mockNotionClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'page-123',
++            properties: {
++              Notion用户ID: { rich_text: [{ plain_text: 'uid-123' }] },
++              邮箱: { email: 'user@example.com' },
++              专属码: { title: [{ plain_text: 'ONE-8B9C0D' }] }
++            }
++          }
++        ]
++      })
++
++      const correctHash = crypto.createHash('sha256').update('123456').digest('hex')
++      redisClient.get.mockResolvedValue(JSON.stringify({ hash: correctHash, attempts: 0 }))
++      hashPasswordScrypt.mockReturnValueOnce('saltReset:newResetDerivedKeyHex')
++
++      await handler(req, res)
++
++      expect(redisClient.del).toHaveBeenCalledWith('cache:pwd_err:ONE-8B9C0D')
++      expect(hashPasswordScrypt).toHaveBeenCalledWith('NewResetPassword123!')
++      expect(mockNotionClient.pages.update).toHaveBeenCalledWith({
++        page_id: 'page-123',
++        properties: {
++          提现密码: {
++            rich_text: [{ type: 'text', text: { content: 'saltReset:newResetDerivedKeyHex' } }]
++          }
++        }
++      })
++      expect(res.status).toHaveBeenCalledWith(200)
++      expect(res.json).toHaveBeenCalledWith({ ok: true, message: '密码重置成功' })
++    })
++  })
++})
+diff --git a/pages/api/affiliate/password.js b/pages/api/affiliate/password.js
+new file mode 100644
+index 000000000..a590c99bd
+--- /dev/null
++++ b/pages/api/affiliate/password.js
+@@ -0,0 +1,513 @@
++/**
++ * POST /api/affiliate/password
++ * 推广与提现中心密码服务端点
++ *
++ * 支持操作：
++ * 1. action: 'init' - 首次设置提现安全密码（从 Chrome 插件外跳携带 Token 引导设置）
++ * 2. action: 'login' - 多设备登录校验（邮箱 + 专属码 + 提现密码，下发 Session Token）
++ * 3. action: 'change_with_old' - 常规原密码改密（最多输错 5 次，满 5 次触发邮箱验证保护）
++ * 4. action: 'reset_with_code' - 渐进式邮箱 6 位验证码重置密码（输错 3 次作废，验证成功立即消费）
++ */
++
++import crypto from 'crypto'
++import {
++  verifyServerToken,
++  getNotionClient,
++  hashPasswordScrypt,
++  verifyPasswordScrypt,
++  signLicenseToken,
++  getLedgerCache,
++  setLedgerCache,
++  delLedgerCache
++} from '@/lib/notion-clipper-ledger'
++import { redisClient } from '@/lib/cache/redis_cache'
++
++function extractBearerToken(req, bodyToken) {
++  if (bodyToken && typeof bodyToken === 'string' && bodyToken.trim()) {
++    return bodyToken.trim()
++  }
++  const authHeader = req.headers?.authorization || req.headers?.Authorization || ''
++  if (typeof authHeader === 'string') {
++    const match = authHeader.match(/^Bearer\s+(.+)$/i)
++    if (match && match[1]) {
++      return match[1].trim()
++    }
++  }
++  return ''
++}
++
++async function getCacheValue(key) {
++  if (redisClient && typeof redisClient.get === 'function') {
++    try {
++      const val = await redisClient.get(key)
++      if (val !== null && val !== undefined) return val
++    } catch (_) {}
++  }
++  if (typeof getLedgerCache === 'function') {
++    try {
++      const mem = await getLedgerCache(key)
++      if (mem !== null && mem !== undefined) {
++        return typeof mem === 'object' ? JSON.stringify(mem) : String(mem)
++      }
++    } catch (_) {}
++  }
++  return null
++}
++
++async function setCacheValue(key, val, ttlSec = 86400) {
++  const strVal = typeof val === 'object' ? JSON.stringify(val) : String(val)
++  if (redisClient && typeof redisClient.set === 'function') {
++    try {
++      await redisClient.set(key, strVal, 'EX', ttlSec)
++    } catch (_) {}
++  }
++  if (typeof setLedgerCache === 'function') {
++    try {
++      await setLedgerCache(key, val, ttlSec)
++    } catch (_) {}
++  }
++}
++
++async function delCacheValue(key) {
++  if (redisClient && typeof redisClient.del === 'function') {
++    try {
++      await redisClient.del(key)
++    } catch (_) {}
++  }
++  if (typeof delLedgerCache === 'function') {
++    try {
++      await delLedgerCache(key)
++    } catch (_) {}
++  }
++}
++
++export default async function handler(req, res) {
++  res.setHeader('Access-Control-Allow-Origin', '*')
++  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
++  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
++
++  if (req.method === 'OPTIONS') {
++    return res.status(200).end()
++  }
++
++  if (req.method !== 'POST') {
++    return res.status(405).json({ ok: false, error: 'Method Not Allowed' })
++  }
++
++  const { action } = req.body || {}
++  const validActions = ['init', 'login', 'change_with_old', 'reset_with_code']
++
++  if (!action || !validActions.includes(action)) {
++    return res.status(400).json({ ok: false, error: '无效的操作指令' })
++  }
++
++  try {
++    const notion = getNotionClient()
++    const databaseId = process.env.NOTION_CLIPPER_DATABASE_ID || process.env.NOTION_TOKEN_DATABASE_ID
++    if (!databaseId) {
++      return res.status(500).json({ ok: false, error: '数据库配置异常' })
++    }
++
++    // ==========================================
++    // 1. action: 'init' (首次设置提现安全密码)
++    // ==========================================
++    if (action === 'init') {
++      const token = extractBearerToken(req, req.body?.token)
++      if (!token) {
++        return res.status(401).json({ ok: false, error: '未授权或 Token 无效' })
++      }
++
++      const verified = verifyServerToken(token)
++      if (!verified || !verified.valid || !verified.active) {
++        return res.status(401).json({ ok: false, error: '未授权或 Token 无效' })
++      }
++
++      const { password, confirm_password } = req.body || {}
++      if (!password || !confirm_password) {
++        return res.status(400).json({ ok: false, error: '请输入密码和确认密码' })
++      }
++      if (password !== confirm_password) {
++        return res.status(400).json({ ok: false, error: '两次输入的密码不一致' })
++      }
++      if (typeof password !== 'string' || password.length < 6 || password.length > 32) {
++        return res.status(400).json({ ok: false, error: '密码长度需在 6~32 位之间' })
++      }
++
++      let filter = null
++      if (verified.userId) {
++        filter = { property: 'Notion用户ID', rich_text: { equals: verified.userId } }
++      } else if (verified.userCode) {
++        filter = { property: '专属码', title: { equals: verified.userCode } }
++      }
++
++      const queryRes = await notion.databases.query({
++        database_id: databaseId,
++        filter,
++        page_size: 1
++      })
++
++      if (!queryRes.results || queryRes.results.length === 0) {
++        return res.status(400).json({ ok: false, error: '未找到对应用户记录' })
++      }
++
++      const page = queryRes.results[0]
++      const existingHash =
++        page.properties?.提现密码?.rich_text?.[0]?.plain_text ||
++        page.properties?.提现密码?.rich_text?.[0]?.text?.content ||
++        ''
++
++      if (existingHash && existingHash.trim()) {
++        return res.status(400).json({ ok: false, error: '安全密码已设置过，无需重复初始化' })
++      }
++
++      const hash = hashPasswordScrypt(password)
++      await notion.pages.update({
++        page_id: page.id,
++        properties: {
++          提现密码: { rich_text: [{ type: 'text', text: { content: hash } }] }
++        }
++      })
++
++      if (verified.userId) {
++        await delCacheValue(`clipper:user:${verified.userId}`)
++      }
++
++      return res.status(200).json({ ok: true, message: '提现安全密码设置成功' })
++    }
++
++    // ==========================================
++    // 2. action: 'login' (多设备提现中心登录)
++    // ==========================================
++    if (action === 'login') {
++      const { email, user_code, password } = req.body || {}
++      const cleanEmail = (email || '').trim()
++      const cleanCode = (user_code || '').trim().toUpperCase()
++      const cleanPassword = (password || '')
++
++      if (!cleanEmail || !cleanCode || !cleanPassword) {
++        return res.status(400).json({ ok: false, error: '请输入邮箱、专属码和提现密码' })
++      }
++
++      const queryRes = await notion.databases.query({
++        database_id: databaseId,
++        filter: {
++          property: '专属码',
++          title: { equals: cleanCode }
++        },
++        page_size: 1
++      })
++
++      if (!queryRes.results || queryRes.results.length === 0) {
++        return res.status(400).json({ ok: false, error: '用户不存在或信息不匹配' })
++      }
++
++      const page = queryRes.results[0]
++      const pageEmail =
++        page.properties?.邮箱?.email ||
++        page.properties?.Email?.email ||
++        page.properties?.邮箱?.rich_text?.[0]?.plain_text ||
++        page.properties?.邮箱?.rich_text?.[0]?.text?.content ||
++        ''
++
++      if (pageEmail && pageEmail.toLowerCase().trim() !== cleanEmail.toLowerCase()) {
++        return res.status(400).json({ ok: false, error: '邮箱与专属码不匹配' })
++      }
++
++      const storedHash =
++        page.properties?.提现密码?.rich_text?.[0]?.plain_text ||
++        page.properties?.提现密码?.rich_text?.[0]?.text?.content ||
++        ''
++
++      if (!storedHash || !storedHash.trim()) {
++        return res.status(400).json({ ok: false, error: '该账号尚未设置提现密码，请先通过插件外跳设置' })
++      }
++
++      const isPasswordValid = verifyPasswordScrypt(cleanPassword, storedHash)
++      if (!isPasswordValid) {
++        return res.status(400).json({ ok: false, error: '提现密码错误' })
++      }
++
++      const userId =
++        page.properties?.Notion用户ID?.rich_text?.[0]?.plain_text ||
++        page.properties?.Notion用户ID?.rich_text?.[0]?.text?.content ||
++        ''
++      const status =
++        page.properties?.授权状态?.select?.name ||
++        page.properties?.Status?.select?.name ||
++        (page.properties?.已付费?.checkbox ? 'permanent_pro' : 'trialing')
++      const expiresAt =
++        page.properties?.到期时间?.number ||
++        page.properties?.Expires_At?.number ||
++        0
++
++      const sessionToken = signLicenseToken({
++        userId,
++        userCode: cleanCode,
++        status: status === 'permanent_pro' ? 'permanent_pro' : 'active',
++        expiresAt: expiresAt || (Math.floor(Date.now() / 1000) + 7200)
++      })
++
++      return res.status(200).json({
++        ok: true,
++        session_token: sessionToken,
++        user_code: cleanCode,
++        message: '登录成功'
++      })
++    }
++
++    // ==========================================
++    // 3. action: 'change_with_old' (常规原密码改密)
++    // ==========================================
++    if (action === 'change_with_old') {
++      const {
++        old_password,
++        new_password,
++        confirm_password,
++        user_code,
++        email,
++        token: bodyToken
++      } = req.body || {}
++
++      if (!old_password) {
++        return res.status(400).json({ ok: false, error: '请输入原密码' })
++      }
++      if (!new_password || !confirm_password) {
++        return res.status(400).json({ ok: false, error: '请输入新密码和确认密码' })
++      }
++      if (new_password !== confirm_password) {
++        return res.status(400).json({ ok: false, error: '两次输入的新密码不一致' })
++      }
++      if (typeof new_password !== 'string' || new_password.length < 6 || new_password.length > 32) {
++        return res.status(400).json({ ok: false, error: '新密码长度需在 6~32 位之间' })
++      }
++
++      const token = extractBearerToken(req, bodyToken)
++      let verified = null
++      if (token) {
++        verified = verifyServerToken(token)
++      }
++
++      const cleanCode = (user_code || verified?.userCode || '').trim().toUpperCase()
++      const userId = verified?.userId || ''
++
++      if (!cleanCode && !userId) {
++        return res.status(401).json({ ok: false, error: '未授权或身份标识缺失' })
++      }
++
++      let filter = null
++      if (cleanCode) {
++        filter = { property: '专属码', title: { equals: cleanCode } }
++      } else if (userId) {
++        filter = { property: 'Notion用户ID', rich_text: { equals: userId } }
++      }
++
++      const queryRes = await notion.databases.query({
++        database_id: databaseId,
++        filter,
++        page_size: 1
++      })
++
++      if (!queryRes.results || queryRes.results.length === 0) {
++        return res.status(400).json({ ok: false, error: '未找到对应用户记录' })
++      }
++
++      const page = queryRes.results[0]
++      const actualCode =
++        page.properties?.专属码?.title?.[0]?.plain_text ||
++        cleanCode
++
++      const errKey = `cache:pwd_err:${actualCode}`
++      let errCount = 0
++      const rawCount = await getCacheValue(errKey)
++      if (rawCount) {
++        errCount = parseInt(rawCount, 10) || 0
++      }
++
++      if (errCount >= 5) {
++        return res.status(400).json({
++          ok: false,
++          require_email_verify: true,
++          error: '原密码已连续输错 5 次，已触发安全保护，请通过邮箱验证码重置密码'
++        })
++      }
++
++      const storedHash =
++        page.properties?.提现密码?.rich_text?.[0]?.plain_text ||
++        page.properties?.提现密码?.rich_text?.[0]?.text?.content ||
++        ''
++
++      if (!storedHash || !storedHash.trim()) {
++        return res.status(400).json({ ok: false, error: '尚未设置提现密码' })
++      }
++
++      const isOldPasswordCorrect = verifyPasswordScrypt(old_password, storedHash)
++      if (!isOldPasswordCorrect) {
++        const newErrCount = errCount + 1
++        await setCacheValue(errKey, newErrCount, 86400)
++
++        if (newErrCount >= 5) {
++          return res.status(400).json({
++            ok: false,
++            require_email_verify: true,
++            error: '原密码已连续输错 5 次，已触发安全保护，请通过邮箱验证码重置密码'
++          })
++        }
++
++        const remaining = 5 - newErrCount
++        return res.status(400).json({
++          ok: false,
++          error: `原密码错误，还可尝试 ${remaining} 次`
++        })
++      }
++
++      // 原密码校验通过，重置输错计数器
++      await delCacheValue(errKey)
++
++      const newHash = hashPasswordScrypt(new_password)
++      await notion.pages.update({
++        page_id: page.id,
++        properties: {
++          提现密码: { rich_text: [{ type: 'text', text: { content: newHash } }] }
++        }
++      })
++
++      return res.status(200).json({ ok: true, message: '密码修改成功' })
++    }
++
++    // ==========================================
++    // 4. action: 'reset_with_code' (渐进式邮箱验证码重置)
++    // ==========================================
++    if (action === 'reset_with_code') {
++      const {
++        email,
++        user_code,
++        verify_code,
++        new_password,
++        confirm_password
++      } = req.body || {}
++
++      const cleanEmail = (email || '').trim()
++      const cleanCode = (user_code || '').trim().toUpperCase()
++      const cleanVerifyCode = (verify_code || '').trim()
++
++      if (!cleanEmail || !cleanCode || !cleanVerifyCode) {
++        return res.status(400).json({ ok: false, error: '请输入邮箱、专属码和验证码' })
++      }
++      if (!new_password || !confirm_password) {
++        return res.status(400).json({ ok: false, error: '请输入新密码和确认密码' })
++      }
++      if (new_password !== confirm_password) {
++        return res.status(400).json({ ok: false, error: '两次输入的新密码不一致' })
++      }
++      if (typeof new_password !== 'string' || new_password.length < 6 || new_password.length > 32) {
++        return res.status(400).json({ ok: false, error: '新密码长度需在 6~32 位之间' })
++      }
++
++      const queryRes = await notion.databases.query({
++        database_id: databaseId,
++        filter: {
++          property: '专属码',
++          title: { equals: cleanCode }
++        },
++        page_size: 1
++      })
++
++      if (!queryRes.results || queryRes.results.length === 0) {
++        return res.status(400).json({ ok: false, error: '未找到对应用户记录' })
++      }
++
++      const page = queryRes.results[0]
++      const pageEmail =
++        page.properties?.邮箱?.email ||
++        page.properties?.Email?.email ||
++        page.properties?.邮箱?.rich_text?.[0]?.plain_text ||
++        page.properties?.邮箱?.rich_text?.[0]?.text?.content ||
++        ''
++
++      if (pageEmail && pageEmail.toLowerCase().trim() !== cleanEmail.toLowerCase()) {
++        return res.status(400).json({ ok: false, error: '邮箱与专属码不匹配' })
++      }
++
++      const userId =
++        page.properties?.Notion用户ID?.rich_text?.[0]?.plain_text ||
++        page.properties?.Notion用户ID?.rich_text?.[0]?.text?.content ||
++        ''
++
++      const candidateOtpKeys = [
++        `cache:verify_code:${cleanEmail}`,
++        `clipper:otp:${cleanEmail}`,
++        userId ? `clipper:otp:${userId}` : null,
++        `cache:verify_code:${cleanCode}`,
++        `clipper:otp:${cleanCode}`
++      ].filter(Boolean)
++
++      let foundKey = null
++      let otpData = null
++
++      for (const k of candidateOtpKeys) {
++        const raw = await getCacheValue(k)
++        if (raw) {
++          foundKey = k
++          try {
++            otpData = JSON.parse(raw)
++          } catch (_) {
++            otpData = { code: raw, attempts: 0 }
++          }
++          break
++        }
++      }
++
++      if (!otpData) {
++        return res.status(400).json({ ok: false, error: '验证码已过期或未发送，请重新获取' })
++      }
++
++      let attempts = otpData.attempts || 0
++      let matched = false
++      const inputHash = crypto.createHash('sha256').update(cleanVerifyCode).digest('hex')
++
++      if (otpData.hash && typeof otpData.hash === 'string') {
++        matched = otpData.hash === inputHash || otpData.hash === cleanVerifyCode
++      } else if (otpData.code !== undefined) {
++        matched = String(otpData.code).trim() === cleanVerifyCode
++      }
++
++      if (!matched) {
++        attempts += 1
++        if (attempts >= 3) {
++          if (foundKey) {
++            await delCacheValue(foundKey)
++          }
++          return res.status(400).json({ ok: false, error: '验证码错误次数过多已作废，请重新获取' })
++        }
++
++        const updatedData = typeof otpData === 'object' ? { ...otpData, attempts } : { code: otpData, attempts }
++        if (foundKey) {
++          await setCacheValue(foundKey, updatedData, 300)
++        }
++        return res.status(400).json({ ok: false, error: '验证码错误，请重新输入' })
++      }
++
++      // 验证码校验成功，立即销毁
++      if (foundKey) {
++        await delCacheValue(foundKey)
++      }
++
++      // 清空原密码输错锁定计数
++      const pwdErrKey = `cache:pwd_err:${cleanCode}`
++      await delCacheValue(pwdErrKey)
++
++      const newHash = hashPasswordScrypt(new_password)
++      await notion.pages.update({
++        page_id: page.id,
++        properties: {
++          提现密码: { rich_text: [{ type: 'text', text: { content: newHash } }] }
++        }
++      })
++
++      return res.status(200).json({ ok: true, message: '密码重置成功' })
++    }
++  } catch (err) {
++    console.error('[password] 接口异常:', err)
++    return res.status(500).json({ ok: false, error: err.message || '内部服务异常' })
++  }
++}

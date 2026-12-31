@@ -1,0 +1,15 @@
+/* 静态文件导入 自定义样式*/
+
+#theme-fukasawa .sideLeft hr{
+    opacity: .04;
+}
+.fa-info:before {
+    content: f05a;
+}
+
+/* 隐藏页脚 Powered by 驱动信息与副标题，只保留品牌版权标识 */
+#footer-bottom-left > div:first-child:not(.flex),
+#footer-bottom-left .font-serif,
+#footer-bottom-left span.mx-1 {
+    display: none !important;
+}

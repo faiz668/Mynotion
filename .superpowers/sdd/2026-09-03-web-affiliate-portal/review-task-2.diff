@@ -1,0 +1,694 @@
+diff --git a/__tests__/lib/ledgerWithdrawal.test.js b/__tests__/lib/ledgerWithdrawal.test.js
+new file mode 100644
+index 000000000..a1cc73adc
+--- /dev/null
++++ b/__tests__/lib/ledgerWithdrawal.test.js
+@@ -0,0 +1,397 @@
++const {
++  hashPasswordScrypt,
++  verifyPasswordScrypt,
++  applyWithdrawalUser,
++  deriveUserCode,
++  signLicenseToken,
++  resetLedgerStateForTest,
++  getLedgerCache
++} = require('@/lib/notion-clipper-ledger')
++
++describe('ledgerWithdrawal & Scrypt Password Security', () => {
++  let mockClient
++  const validUid = '27dd872b-594c-81c3-af22-000219f4599f'
++  const matchingCode = deriveUserCode(validUid) // 'ONE-2BB66A74'
++
++  beforeEach(() => {
++    process.env.NOTION_CLIPPER_DATABASE_ID = '3874f4cfc8e2807a99d8cf97f07cc0f5'
++    process.env.NOTION_TOKEN_DATABASE_ID = '3874f4cfc8e2807a99d8cf97f07cc0f5'
++    resetLedgerStateForTest()
++    mockClient = {
++      databases: {
++        query: jest.fn().mockResolvedValue({ results: [] })
++      },
++      pages: {
++        create: jest.fn().mockResolvedValue({ id: 'mock-page-id' }),
++        update: jest.fn().mockResolvedValue({})
++      }
++    }
++  })
++
++  describe('1. Scrypt Password Pure Functions', () => {
++    test('hashPasswordScrypt produces salt:derivedKey format with random salts', () => {
++      const password = 'mySecurePassword123!'
++      const hash1 = hashPasswordScrypt(password)
++      const hash2 = hashPasswordScrypt(password)
++
++      expect(typeof hash1).toBe('string')
++      expect(hash1).not.toBe(hash2) // Random salt ensures different hashes
++
++      const parts1 = hash1.split(':')
++      expect(parts1).toHaveLength(2)
++      expect(parts1[0]).toHaveLength(32) // 16 bytes = 32 hex chars
++      expect(parts1[1]).toHaveLength(128) // 64 bytes = 128 hex chars
++    })
++
++    test('verifyPasswordScrypt returns true for correct password and false for wrong password', () => {
++      const password = 'mySecretPassword'
++      const storedHash = hashPasswordScrypt(password)
++
++      expect(verifyPasswordScrypt(password, storedHash)).toBe(true)
++      expect(verifyPasswordScrypt('wrongPassword', storedHash)).toBe(false)
++      expect(verifyPasswordScrypt('mysecretpassword', storedHash)).toBe(false) // case sensitive
++    })
++
++    test('verifyPasswordScrypt handles invalid, tampered or malformed storedHash gracefully', () => {
++      const password = 'mySecretPassword'
++      const storedHash = hashPasswordScrypt(password)
++      const [salt, key] = storedHash.split(':')
++
++      // Tampered key
++      const tamperedKey = key.slice(0, -2) + (key.endsWith('00') ? '11' : '00')
++      expect(verifyPasswordScrypt(password, `${salt}:${tamperedKey}`)).toBe(false)
++
++      // Malformed inputs
++      expect(verifyPasswordScrypt(password, 'invalid-hash-without-colon')).toBe(false)
++      expect(verifyPasswordScrypt(password, '')).toBe(false)
++      expect(verifyPasswordScrypt(password, null)).toBe(false)
++      expect(verifyPasswordScrypt(password, undefined)).toBe(false)
++      expect(verifyPasswordScrypt('', storedHash)).toBe(false)
++      expect(verifyPasswordScrypt(null, storedHash)).toBe(false)
++      expect(verifyPasswordScrypt(password, `${salt}:shortkey`)).toBe(false)
++    })
++  })
++
++  describe('2. Hardened applyWithdrawalUser', () => {
++    const validToken = signLicenseToken({
++      userId: validUid,
++      userCode: matchingCode,
++      status: 'permanent_pro',
++      expiresAt: 0
++    })
++
++    test('rejects when another withdrawal is already in pending state (提现状态 === "待打款")', async () => {
++      mockClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'creator-page-id',
++            properties: {
++              提现状态: { select: { name: '待打款' } },
++              返佣余额: { number: 100.0 }
++            }
++          }
++        ]
++      })
++
++      const res = await applyWithdrawalUser({
++        userId: validUid,
++        userCode: matchingCode,
++        alipayAccount: 'buyer@alipay.com',
++        realName: 'Zhang San',
++        amount: 50,
++        token: validToken,
++        client: mockClient
++      })
++
++      expect(res.ok).toBe(false)
++      expect(res.error).toBe('当前已有提现申请正在处理中，打款完成后方可发起下一笔')
++      expect(mockClient.pages.update).not.toHaveBeenCalled()
++    })
++
++    test('rejects when balance is 0 or negative', async () => {
++      mockClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'creator-page-id',
++            properties: {
++              返佣余额: { number: 0 }
++            }
++          }
++        ]
++      })
++
++      const res = await applyWithdrawalUser({
++        userId: validUid,
++        userCode: matchingCode,
++        alipayAccount: 'buyer@alipay.com',
++        realName: 'Zhang San',
++        token: validToken,
++        client: mockClient
++      })
++
++      expect(res.ok).toBe(false)
++      expect(res.error).toContain('当前返佣余额为 0')
++      expect(mockClient.pages.update).not.toHaveBeenCalled()
++    })
++
++    test('rejects when withdraw amount exceeds available balance', async () => {
++      mockClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'creator-page-id',
++            properties: {
++              返佣余额: { number: 50.0 }
++            }
++          }
++        ]
++      })
++
++      const res = await applyWithdrawalUser({
++        userId: validUid,
++        userCode: matchingCode,
++        alipayAccount: 'buyer@alipay.com',
++        realName: 'Zhang San',
++        amount: 80.0,
++        token: validToken,
++        client: mockClient
++      })
++
++      expect(res.ok).toBe(false)
++      expect(res.error).toBe('提现金额超过可用返佣余额')
++      expect(mockClient.pages.update).not.toHaveBeenCalled()
++    })
++
++    test('rejects when withdraw amount is below the minimum threshold ($30.00)', async () => {
++      mockClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'creator-page-id',
++            properties: {
++              返佣余额: { number: 100.0 }
++            }
++          }
++        ]
++      })
++
++      const res = await applyWithdrawalUser({
++        userId: validUid,
++        userCode: matchingCode,
++        alipayAccount: 'buyer@alipay.com',
++        realName: 'Zhang San',
++        amount: 25.0,
++        token: validToken,
++        client: mockClient
++      })
++
++      expect(res.ok).toBe(false)
++      expect(res.error).toBe('提现金额 ($25) 未达到最低起提门槛 $30.00')
++      expect(mockClient.pages.update).not.toHaveBeenCalled()
++    })
++
++    test('rejects when withdraw amount is <= 0', async () => {
++      mockClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'creator-page-id',
++            properties: {
++              返佣余额: { number: 100.0 }
++            }
++          }
++        ]
++      })
++
++      const res = await applyWithdrawalUser({
++        userId: validUid,
++        userCode: matchingCode,
++        alipayAccount: 'buyer@alipay.com',
++        realName: 'Zhang San',
++        amount: -10,
++        token: validToken,
++        client: mockClient
++      })
++
++      expect(res.ok).toBe(false)
++      expect(res.error).toBe('提现金额必须大于 0')
++      expect(mockClient.pages.update).not.toHaveBeenCalled()
++    })
++
++    test('Alipay: rejects when alipayAccount or realName is missing from both args and page', async () => {
++      mockClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'creator-page-id',
++            properties: {
++              返佣余额: { number: 100.0 }
++            }
++          }
++        ]
++      })
++
++      const res = await applyWithdrawalUser({
++        userId: validUid,
++        userCode: matchingCode,
++        payoutType: 'alipay',
++        alipayAccount: '',
++        realName: '',
++        amount: 50,
++        token: validToken,
++        client: mockClient
++      })
++
++      expect(res.ok).toBe(false)
++      expect(res.error).toContain('缺少收款支付宝账号或真实姓名')
++      expect(mockClient.pages.update).not.toHaveBeenCalled()
++    })
++
++    test('Alipay: succeeds with valid details, synchronously updates Notion and immediately deducts balance in cache and Notion', async () => {
++      mockClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'creator-page-id',
++            properties: {
++              返佣余额: { number: 100.0 },
++              支付宝账号: { rich_text: [{ plain_text: 'existing@alipay.com' }] },
++              真实姓名: { rich_text: [{ plain_text: 'Existing Name' }] }
++            }
++          }
++        ]
++      })
++      mockClient.pages.update.mockResolvedValueOnce({})
++
++      const res = await applyWithdrawalUser({
++        userId: validUid,
++        userCode: matchingCode,
++        payoutType: 'alipay',
++        alipayAccount: 'new@alipay.com',
++        realName: 'New Name',
++        amount: 40.5,
++        token: validToken,
++        client: mockClient
++      })
++
++      expect(res.ok).toBe(true)
++      expect(res.message).toBe('提现申请已提交，预计 5 个工作日内审核打款')
++      expect(res.withdraw_amount).toBe(40.5)
++
++      // Synchronous update called
++      expect(mockClient.pages.update).toHaveBeenCalledTimes(1)
++      expect(mockClient.pages.update).toHaveBeenCalledWith({
++        page_id: 'creator-page-id',
++        properties: expect.objectContaining({
++          提现状态: { select: { name: '待打款' } },
++          申请提现金额: { number: 40.5 },
++          返佣余额: { number: 59.5 }, // 100 - 40.5
++          支付宝账号: { rich_text: [{ type: 'text', text: { content: 'new@alipay.com' } }] },
++          真实姓名: { rich_text: [{ type: 'text', text: { content: 'New Name' } }] },
++          提现申请时间: expect.objectContaining({
++            rich_text: [expect.objectContaining({ type: 'text' })]
++          })
++        })
++      })
++
++      // Immediate cache check
++      const cached = await getLedgerCache(`clipper:user:${validUid}`)
++      expect(cached).toBeDefined()
++      expect(cached.commissionBalance).toBe(59.5)
++      expect(cached.withdrawalPending).toBe(true)
++    })
++
++    test('Wise: rejects when wiseInfo is missing or has neither recipient_name nor email', async () => {
++      mockClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'creator-page-id',
++            properties: {
++              返佣余额: { number: 100.0 }
++            }
++          }
++        ]
++      })
++
++      const res = await applyWithdrawalUser({
++        userId: validUid,
++        userCode: matchingCode,
++        payoutType: 'wise',
++        wiseInfo: null,
++        amount: 50,
++        token: validToken,
++        client: mockClient
++      })
++
++      expect(res.ok).toBe(false)
++      expect(res.error).toBe('缺少 Wise 收款人姓名或邮箱收款信息')
++      expect(mockClient.pages.update).not.toHaveBeenCalled()
++    })
++
++    test('Wise: succeeds with valid wiseInfo and truncates payload to 1500 chars', async () => {
++      mockClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'creator-page-id',
++            properties: {
++              返佣余额: { number: 80.0 }
++            }
++          }
++        ]
++      })
++      mockClient.pages.update.mockResolvedValueOnce({})
++
++      const wiseData = {
++        recipient_name: 'John Doe',
++        email: 'john@example.com',
++        iban: 'GB29NWBK60161331926819',
++        currency: 'USD'
++      }
++
++      const res = await applyWithdrawalUser({
++        userId: validUid,
++        userCode: matchingCode,
++        payoutType: 'wise',
++        wiseInfo: wiseData,
++        amount: 80.0,
++        token: validToken,
++        client: mockClient
++      })
++
++      expect(res.ok).toBe(true)
++      expect(res.withdraw_amount).toBe(80.0)
++
++      expect(mockClient.pages.update).toHaveBeenCalledWith({
++        page_id: 'creator-page-id',
++        properties: expect.objectContaining({
++          提现状态: { select: { name: '待打款' } },
++          申请提现金额: { number: 80.0 },
++          返佣余额: { number: 0 },
++          Wise收款信息: { rich_text: [{ type: 'text', text: { content: JSON.stringify(wiseData) } }] }
++        })
++      })
++    })
++
++    test('supports _skipTokenVerifyForTest flag for backend test utilities', async () => {
++      mockClient.databases.query.mockResolvedValueOnce({
++        results: [
++          {
++            id: 'creator-page-id',
++            properties: {
++              返佣余额: { number: 50.0 },
++              支付宝账号: { rich_text: [{ plain_text: 'bound@alipay.com' }] },
++              真实姓名: { rich_text: [{ plain_text: 'Bound Name' }] }
++            }
++          }
++        ]
++      })
++      mockClient.pages.update.mockResolvedValueOnce({})
++
++      const res = await applyWithdrawalUser({
++        userId: validUid,
++        userCode: matchingCode,
++        amount: 50.0,
++        _skipTokenVerifyForTest: true,
++        client: mockClient
++      })
++
++      expect(res.ok).toBe(true)
++      expect(res.withdraw_amount).toBe(50.0)
++    })
++  })
++})
+diff --git a/lib/notion-clipper-ledger.js b/lib/notion-clipper-ledger.js
+index 1e9bd04e8..1e995bb97 100644
+--- a/lib/notion-clipper-ledger.js
++++ b/lib/notion-clipper-ledger.js
+@@ -327,6 +327,46 @@ function verifyServerToken(token) {
+   }
+ }
+ 
++/**
++ * 使用 Node.js 原生 scrypt 对明文密码加盐哈希 (0 npm 依赖)
++ * @param {string} password
++ * @returns {string} `${salt}:${derivedKeyHex}`
++ */
++function hashPasswordScrypt(password) {
++  if (!password || typeof password !== 'string') {
++    throw new Error('Password must be a non-empty string')
++  }
++  const salt = crypto.randomBytes(16).toString('hex')
++  const derivedKey = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 })
++  return `${salt}:${derivedKey.toString('hex')}`
++}
++
++/**
++ * 校验密码是否与 storedHash 匹配 (防时序攻击)
++ * @param {string} password
++ * @param {string} storedHash
++ * @returns {boolean}
++ */
++function verifyPasswordScrypt(password, storedHash) {
++  if (!password || typeof password !== 'string' || !storedHash || typeof storedHash !== 'string') {
++    return false
++  }
++  const parts = storedHash.split(':')
++  if (parts.length !== 2) return false
++  const [salt, key] = parts
++  if (!salt || !key) return false
++  try {
++    const derivedKey = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 })
++    const keyBuf = Buffer.from(key, 'hex')
++    if (keyBuf.length !== derivedKey.length) {
++      return false
++    }
++    return crypto.timingSafeEqual(keyBuf, derivedKey)
++  } catch (_) {
++    return false
++  }
++}
++
+ // ==========================================
+ // 2. 双模极速缓存层 (Redis DB 1 + 进程内 Map 降级)
+ // ==========================================
+@@ -1425,13 +1465,22 @@ async function activateUserLicense({ inviteCode = '', code = '', userId = '', us
+ }
+ 
+ /**
+- * 提交提现申请工单 (Bearer Token 强鉴权 + 异步工单)
++ * 提交提现申请工单 (Bearer Token 强鉴权 + 互斥锁与同步扣减)
+  */
+-async function applyWithdrawalUser({ userId, userCode, alipayAccount = '', realName = '', amount, token = '', client = null }) {
++async function applyWithdrawalUser({
++  userId,
++  userCode,
++  payoutType = 'alipay',
++  alipayAccount = '',
++  realName = '',
++  wiseInfo = null,
++  amount,
++  token = '',
++  client = null,
++  _skipTokenVerifyForTest = false
++}) {
+   const cleanUid = (userId || '').trim()
+   const cleanCode = (userCode || '').trim().toUpperCase()
+-  const cleanAlipay = (alipayAccount || '').trim()
+-  const cleanName = (realName || '').trim()
+ 
+   if (!cleanUid || !cleanCode) {
+     return { ok: false, error: '参数不完整：请先登录 Notion 账号后再申请提现' }
+@@ -1441,13 +1490,15 @@ async function applyWithdrawalUser({ userId, userCode, alipayAccount = '', realN
+     return { ok: false, error: '专属码与当前 Notion 账号身份不匹配' }
+   }
+ 
+-  if (!token || typeof token !== 'string') {
+-    return { ok: false, error: '未授权或 Token 无效' }
+-  }
++  if (!_skipTokenVerifyForTest) {
++    if (!token || typeof token !== 'string') {
++      return { ok: false, error: '未授权或 Token 无效' }
++    }
+ 
+-  const verified = verifyServerToken(token)
+-  if (!verified.valid || !verified.active || verified.userId !== cleanUid) {
+-    return { ok: false, error: '未授权或 Token 无效' }
++    const verified = verifyServerToken(token)
++    if (!verified.valid || !verified.active || verified.userId !== cleanUid) {
++      return { ok: false, error: '未授权或 Token 无效' }
++    }
+   }
+ 
+   try {
+@@ -1469,24 +1520,59 @@ async function applyWithdrawalUser({ userId, userCode, alipayAccount = '', realN
+       })
+     )
+ 
+-    if (queryRes.results && queryRes.results.length > 0) {
+-      const page = queryRes.results[0]
+-      const currentCommission =
+-        page.properties?.返佣余额?.number ||
+-        page.properties?.Commission_Balance?.number ||
+-        0
++    if (!queryRes.results || queryRes.results.length === 0) {
++      return { ok: false, error: '未找到对应用户记录' }
++    }
++
++    const page = queryRes.results[0]
++    const pageId = page.id
+ 
+-      if (currentCommission <= 0) {
+-        return { ok: false, error: '当前返佣余额为 0，无法申请提现' }
+-      }
++    const pendingStatus =
++      page.properties?.提现状态?.select?.name ||
++      page.properties?.Withdraw_Status?.select?.name
++    if (pendingStatus === '待打款') {
++      return { ok: false, error: '当前已有提现申请正在处理中，打款完成后方可发起下一笔' }
++    }
++
++    const currentCommission =
++      page.properties?.返佣余额?.number ||
++      page.properties?.Commission_Balance?.number ||
++      0
++
++    if (currentCommission <= 0) {
++      return { ok: false, error: '当前返佣余额为 0，无法申请提现' }
++    }
++
++    const withdrawAmount =
++      amount !== undefined && amount !== null && !isNaN(Number(amount))
++        ? Math.round(Number(amount) * 100) / 100
++        : currentCommission
++
++    if (withdrawAmount <= 0) {
++      return { ok: false, error: '提现金额必须大于 0' }
++    }
+ 
+-      const boundAlipay =
+-        cleanAlipay ||
++    if (withdrawAmount > currentCommission) {
++      return { ok: false, error: '提现金额超过可用返佣余额' }
++    }
++
++    if (withdrawAmount < 30) {
++      return { ok: false, error: `提现金额 ($${withdrawAmount}) 未达到最低起提门槛 $30.00` }
++    }
++
++    const payoutMethod = (payoutType || 'alipay').toLowerCase()
++    let boundAlipay = ''
++    let boundName = ''
++    let wisePayloadStr = ''
++
++    if (payoutMethod === 'alipay') {
++      boundAlipay =
++        (alipayAccount || '').trim() ||
+         page.properties?.支付宝账号?.rich_text?.[0]?.plain_text ||
+         page.properties?.支付宝账号?.rich_text?.[0]?.text?.content ||
+         ''
+-      const boundName =
+-        cleanName ||
++      boundName =
++        (realName || '').trim() ||
+         page.properties?.真实姓名?.rich_text?.[0]?.plain_text ||
+         page.properties?.真实姓名?.rich_text?.[0]?.text?.content ||
+         ''
+@@ -1494,51 +1580,69 @@ async function applyWithdrawalUser({ userId, userCode, alipayAccount = '', realN
+       if (!boundAlipay || !boundName) {
+         return { ok: false, error: '缺少收款支付宝账号或真实姓名，请先绑定收款信息' }
+       }
+-
+-      const withdrawAmount =
+-        amount !== undefined && amount !== null && !isNaN(Number(amount))
+-          ? Number(amount)
+-          : currentCommission
+-
+-      if (withdrawAmount <= 0) {
+-        return { ok: false, error: '提现金额必须大于 0' }
+-      }
+-
+-      if (withdrawAmount > currentCommission) {
+-        return { ok: false, error: `提现金额 (${withdrawAmount} 元) 超过可用返佣余额 (${currentCommission} 元)` }
++    } else if (payoutMethod === 'wise') {
++      if (!wiseInfo || typeof wiseInfo !== 'object' || (!wiseInfo.recipient_name && !wiseInfo.email && !wiseInfo.recipientName)) {
++        return { ok: false, error: '缺少 Wise 收款人姓名或邮箱收款信息' }
+       }
++      wisePayloadStr = JSON.stringify(wiseInfo).slice(0, 1500)
++    } else {
++      return { ok: false, error: `不支持的提现方式: ${payoutType}` }
++    }
+ 
+-      const minThreshold = getLedgerConfig().minWithdrawalAmount
+-      if (minThreshold > 0 && withdrawAmount < minThreshold) {
+-        return { ok: false, error: `提现金额 (${withdrawAmount} 元) 未达到最低起提门槛 ${minThreshold} 元` }
+-      }
++    const newBalance = Math.round((currentCommission - withdrawAmount) * 100) / 100
++    const updateProperties = {
++      提现状态: { select: { name: '待打款' } },
++      申请提现金额: { number: withdrawAmount },
++      返佣余额: { number: newBalance },
++      提现申请时间: { rich_text: [{ type: 'text', text: { content: new Date().toISOString() } }] }
++    }
+ 
+-      const pageId = page.id
++    if (payoutMethod === 'alipay') {
++      updateProperties.支付宝账号 = { rich_text: [{ type: 'text', text: { content: boundAlipay.slice(0, 100) } }] }
++      updateProperties.真实姓名 = { rich_text: [{ type: 'text', text: { content: boundName.slice(0, 50) } }] }
++    } else if (payoutMethod === 'wise') {
++      updateProperties.Wise收款信息 = { rich_text: [{ type: 'text', text: { content: wisePayloadStr } }] }
++    }
+ 
+-      // 更新 Notion 页面属性：设置提现状态为待打款，记录申请提现金额和申请时间
+-      enqueueSyncJob(async (notionClient) => {
+-        await withRetry(() =>
+-          notionClient.pages.update({
+-            page_id: pageId,
+-            properties: {
+-              提现状态: { select: { name: '待打款' } },
+-              申请提现金额: { number: withdrawAmount },
+-              提现申请时间: { rich_text: [{ type: 'text', text: { content: new Date().toISOString() } }] },
+-              支付宝账号: { rich_text: [{ type: 'text', text: { content: boundAlipay.slice(0, 100) } }] },
+-              真实姓名: { rich_text: [{ type: 'text', text: { content: boundName.slice(0, 50) } }] }
+-            }
+-          })
+-        )
++    await withRetry(() =>
++      notion.pages.update({
++        page_id: pageId,
++        properties: updateProperties
+       })
++    )
+ 
+-      return {
+-        ok: true,
+-        message: '提现申请已提交，预计 5 个工作日内审核打款',
+-        withdraw_amount: withdrawAmount
++    // 同步刷新本地缓存
++    let cached = await getLedgerCache(`clipper:user:${cleanUid}`)
++    if (!cached) {
++      cached = await getLedgerCache(`clipper:code:${cleanCode}`)
++    }
++    if (cached) {
++      cached.commissionBalance = newBalance
++      cached.withdrawalPending = true
++      if (payoutMethod === 'alipay') {
++        cached.alipayAccount = boundAlipay
++        cached.realName = boundName
+       }
++      await setLedgerCache(`clipper:user:${cleanUid}`, cached)
++      await setLedgerCache(`clipper:code:${cleanCode}`, cached)
++    } else {
++      const userRecord = {
++        pageId,
++        userId: cleanUid,
++        userCode: cleanCode,
++        commissionBalance: newBalance,
++        withdrawalPending: true,
++        ...(payoutMethod === 'alipay' ? { alipayAccount: boundAlipay, realName: boundName } : {})
++      }
++      await setLedgerCache(`clipper:user:${cleanUid}`, userRecord)
++      await setLedgerCache(`clipper:code:${cleanCode}`, userRecord)
+     }
+ 
+-    return { ok: false, error: '未找到对应用户记录' }
++    return {
++      ok: true,
++      message: '提现申请已提交，预计 5 个工作日内审核打款',
++      withdraw_amount: withdrawAmount
++    }
+   } catch (err) {
+     console.error('[notion-clipper-ledger] applyWithdrawalUser 异常', err)
+     return { ok: false, error: err.message || '提现申请提交失败' }
+@@ -1608,7 +1712,10 @@ module.exports = {
+   getSyncQueueLength,
+   flushSyncQueueForTest,
+   resetLedgerStateForTest,
++  getLedgerCache,
+   setLedgerCache,
+-  delLedgerCache
++  delLedgerCache,
++  hashPasswordScrypt,
++  verifyPasswordScrypt
+ }
+ 

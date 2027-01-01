@@ -42,7 +42,11 @@ import PostHeader from './components/PostHeader'
 import { PostLock } from './components/PostLock'
 import PostRecommend from './components/PostRecommend'
 import SearchNav from './components/SearchNav'
+import { AnalyticsCard } from './components/AnalyticsCard'
+import Card from './components/Card'
+import { MobileBrandBar } from './components/InfoCard'
 import SideRight from './components/SideRight'
+import TagGroups from './components/TagGroups'
 import CONFIG from './config'
 import { Style } from './style'
 import AISummary from '@/components/AISummary'
@@ -167,15 +171,15 @@ const LayoutBase = props => {
         <div
           id='container-inner'
           className={`${HEO_HERO_BODY_REVERSE ? 'flex-row-reverse' : ''} w-full mx-auto lg:flex justify-center relative z-10`}>
-          <div className={`w-full h-auto ${className || ''}`}>
+          <div className={`w-full min-w-0 h-auto ${className || ''}`}>
             {/* 主区上部嵌入 */}
             {slotTop}
             {children}
           </div>
 
-          <div className='lg:px-2'></div>
+          <div className='lg:px-2 shrink-0'></div>
 
-          <div className='hidden xl:block'>
+          <div className='hidden lg:block shrink-0'>
             {/* 主区快右侧 */}
             {slotRight}
           </div>
@@ -197,10 +201,15 @@ const LayoutBase = props => {
  * @returns
  */
 const LayoutIndex = props => {
+  const sortedTags = props?.tagOptions?.slice(0, 24) || []
   return (
     <>
       <SEO {...props} />
       <div id='post-outer-wrapper' className='px-5 md:px-0 mt-4'>
+        {/* 移动端 / 窄屏保留知行OS 品牌条（<lg） */}
+        <div className='lg:hidden'>
+          <MobileBrandBar {...props} />
+        </div>
         {/* 一级主题筛选栏 */}
         <CategoryBar {...props} />
         {/* 二级专题栏（未选主题时引导先选主题） */}
@@ -210,6 +219,29 @@ const LayoutIndex = props => {
         ) : (
           <BlogPostListScroll {...props} />
         )}
+        {/* 移动端 / 窄屏收口：独立标签 + 紧凑统计 */}
+        <div className='lg:hidden mt-4 mb-2'>
+          <Card
+            className='border'
+            style={{
+              background: 'var(--heo-surface-solid)',
+              borderColor: 'var(--heo-border)',
+              color: 'var(--heo-ink)',
+              boxShadow: 'var(--heo-shadow-xs)'
+            }}>
+            <div
+              className='flex items-center justify-between mb-2 px-1 text-xs font-bold'
+              style={{ color: 'var(--heo-ink)' }}>
+              <span>独立标签</span>
+              <span className='font-normal opacity-65' style={{ color: 'var(--heo-ink-muted)' }}>
+                与专题解耦
+              </span>
+            </div>
+            <TagGroups tags={sortedTags} currentTag={props?.currentTag} />
+            <hr className='mx-1 flex border-dashed relative my-4' style={{ borderColor: 'var(--heo-border)' }} />
+            <AnalyticsCard {...props} />
+          </Card>
+        </div>
       </div>
     </>
   )
@@ -226,7 +258,7 @@ const LayoutPostList = props => {
   const currentCategory = props?.category || router?.query?.category || null
   const selectedTopic = router?.query?.topic ? String(router.query.topic) : null
 
-  // 当已选一级主题 + 二级专题 (?topic=...) 时，精确过滤文章列表并保持分页
+  // 当已选一级主题 + 二级专题 (?topic=...) 时，精确按 topic 字段过滤（与 tags 独立）并保持分页
   const filteredProps = (() => {
     if (!currentCategory || !selectedTopic) return props
     const source = props?.allNavPages || props?.posts || []
@@ -235,11 +267,12 @@ const LayoutPostList = props => {
       const catMatch =
         p.category &&
         String(p.category).trim() === String(currentCategory).trim()
-      const tagMatch =
-        (Array.isArray(p.tags) && p.tags.includes(selectedTopic)) ||
-        (Array.isArray(p.tagItems) &&
-          p.tagItems.some(t => t?.name === selectedTopic))
-      return catMatch && tagMatch
+      const topics = Array.isArray(p.topic)
+        ? p.topic.map(t => String(t).trim())
+        : typeof p.topic === 'string' && p.topic.trim()
+          ? p.topic.split(',').map(t => t.trim())
+          : []
+      return catMatch && topics.includes(selectedTopic)
     })
     const isPageStyle = siteConfig('POST_LIST_STYLE') === 'page'
     const postsPerPage = Math.max(

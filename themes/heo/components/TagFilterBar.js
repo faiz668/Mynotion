@@ -33,15 +33,15 @@ export default function TagFilterBar(props) {
 
     const tagCountMap = {}
     matchingPosts.forEach(p => {
-      if (Array.isArray(p?.tags)) {
-        p.tags.forEach(t => {
-          if (t) tagCountMap[t] = (tagCountMap[t] || 0) + 1
-        })
-      } else if (Array.isArray(p?.tagItems)) {
-        p.tagItems.forEach(t => {
-          if (t?.name) tagCountMap[t.name] = (tagCountMap[t.name] || 0) + 1
-        })
-      }
+      const topics = Array.isArray(p?.topic)
+        ? p.topic
+        : typeof p?.topic === 'string' && p.topic.trim()
+          ? p.topic.split(',')
+          : []
+      topics.forEach(raw => {
+        const t = String(raw || '').trim()
+        if (t) tagCountMap[t] = (tagCountMap[t] || 0) + 1
+      })
     })
 
     return Object.keys(tagCountMap)

@@ -38,13 +38,99 @@ export function normalizeInfoCardGreetings(value) {
   return [trimmed]
 }
 
+function isImageUrl(src) {
+  if (!src || typeof src !== 'string') return false
+  const trimmed = src.trim()
+  return (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('data:image/') ||
+    trimmed.startsWith('/')
+  )
+}
+
+export function BrandAvatar({ icon, size = 28, alt = '', isSlugPage = false, className = '' }) {
+  if (isImageUrl(icon)) {
+    return (
+      <LazyImage
+        src={icon}
+        className={`rounded-full object-cover ${className}`}
+        width={isSlugPage ? 100 : size}
+        height={isSlugPage ? 100 : size}
+        alt={alt}
+      />
+    )
+  }
+  const glyph = (typeof icon === 'string' && icon.trim()) || '✍️'
+  return (
+    <span
+      role='img'
+      aria-label={alt || 'site icon'}
+      className='rounded-full flex items-center justify-center border shrink-0 select-none'
+      style={{
+        width: isSlugPage ? 72 : size,
+        height: isSlugPage ? 72 : size,
+        fontSize: isSlugPage ? 32 : Math.max(14, Math.round(size * 0.52)),
+        background: 'rgba(255, 255, 255, 0.08)',
+        borderColor: 'rgba(218, 181, 90, 0.28)'
+      }}>
+      {glyph}
+    </span>
+  )
+}
+
+/**
+ * 移动端 / 窄屏紧凑版品牌条（<lg 显示，确保不丢知行OS 入口且不遮挡首屏文章）
+ */
+export function MobileBrandBar(props) {
+  const { siteInfo } = props
+  const url3 = siteConfig('HEO_INFO_CARD_URL3', null, CONFIG)
+  const text3 = siteConfig('HEO_INFO_CARD_TEXT3', '知行OS 官网', CONFIG)
+  const bio = siteConfig('BIO', '', CONFIG) || '知行OS 生态内容站'
+  return (
+    <div
+      className='wow fadeInUp rounded-xl px-3.5 py-2.5 border flex items-center justify-between gap-2.5 mb-3'
+      style={{
+        background: 'var(--heo-infocard-bg)',
+        borderColor: 'rgba(218, 181, 90, 0.24)',
+        boxShadow: 'var(--heo-shadow-xs)',
+        color: '#efede8'
+      }}>
+      <div className='flex items-center gap-2.5 min-w-0'>
+        <BrandAvatar icon={siteInfo?.icon} size={34} alt={siteConfig('AUTHOR')} />
+        <div className='min-w-0'>
+          <div className='text-sm font-bold truncate' style={{ color: '#efede8' }}>
+            {siteConfig('AUTHOR')}
+          </div>
+          <div className='text-[11px] truncate' style={{ color: '#c5c3bd' }}>
+            {bio}
+          </div>
+        </div>
+      </div>
+      {url3 && (
+        <SmartLink href={url3}>
+          <div
+            style={{
+              background: 'rgba(218, 181, 90, 0.16)',
+              borderColor: 'rgba(218, 181, 90, 0.42)',
+              color: '#f0d78c'
+            }}
+            className='border px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity'>
+            {text3}
+          </div>
+        </SmartLink>
+      )}
+    </div>
+  )
+}
+
 /**
  * 社交信息卡
  * @param {*} props
  * @returns
  */
 export function InfoCard(props) {
-  const { siteInfo, notice } = props
+  const { siteInfo, notice, className = '' } = props
   const router = useRouter()
   // 在文章详情页特殊处理
   const isSlugPage = router.pathname.indexOf('/[prefix]') === 0
@@ -54,7 +140,7 @@ export function InfoCard(props) {
   const icon2 = siteConfig('HEO_INFO_CARD_ICON2', null, CONFIG)
   return (
     <Card
-      className='wow fadeInUp text-white flex flex-col w-72 overflow-hidden relative border'
+      className={`wow fadeInUp text-white flex flex-col w-full overflow-hidden relative border ${className}`}
       style={{
         background: 'var(--heo-infocard-bg)',
         borderColor: 'rgba(218, 181, 90, 0.22)',
@@ -62,18 +148,17 @@ export function InfoCard(props) {
         color: '#f5f0e6'
       }}>
       {/* 信息卡牌第一行 */}
-      <div className='flex justify-between'>
+      <div className='flex justify-between items-center gap-2'>
         {/* 问候语 */}
         <GreetingsWords />
         {/* 头像 */}
         <div
-          className={`${isSlugPage ? 'absolute right-0 -mt-8 -mr-6 hover:opacity-0 hover:scale-150 blur' : 'cursor-pointer'} justify-center items-center flex transform transition-all duration-200`}>
-          <LazyImage
-            src={siteInfo?.icon}
-            className='rounded-full'
-            width={isSlugPage ? 100 : 28}
-            height={isSlugPage ? 100 : 28}
+          className={`${isSlugPage ? 'absolute right-0 -mt-8 -mr-6 hover:opacity-0 hover:scale-150 blur' : 'cursor-pointer'} justify-center items-center flex transform transition-all duration-200 shrink-0`}>
+          <BrandAvatar
+            icon={siteInfo?.icon}
+            size={30}
             alt={siteConfig('AUTHOR')}
+            isSlugPage={isSlugPage}
           />
         </div>
       </div>
@@ -83,7 +168,7 @@ export function InfoCard(props) {
       {/* 公告栏 */}
       <Announcement post={notice} style={{ color: '#d2d0ca' }} />
 
-      <div className='flex justify-between'>
+      <div className='flex justify-between items-center gap-2 mt-1'>
         <div className='flex space-x-2'>
           {/* 两个社交按钮 */}
           {url1 && (
@@ -138,9 +223,9 @@ function MoreButton() {
           borderColor: 'var(--heo-infocard-pill-border)',
           color: '#efede8'
         }}
-        className='group border hover:opacity-85 flex items-center transition-all duration-200 py-1.5 px-3 rounded-full space-x-1.5 text-sm'>
-        <ArrowRightCircle className='w-4 h-4' />
-        <div className='font-semibold'>{text3}</div>
+        className='group border hover:opacity-85 flex items-center transition-all duration-200 py-1.5 px-2.5 rounded-full space-x-1 text-xs xl:text-sm whitespace-nowrap shrink-0'>
+        <ArrowRightCircle className='w-4 h-4 shrink-0' />
+        <div className='font-semibold whitespace-nowrap'>{text3}</div>
       </div>
     </SmartLink>
   )

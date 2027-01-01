@@ -1,20 +1,20 @@
 import { Home } from '@/components/HeroIcons'
-import LazyImage from '@/components/LazyImage'
 import { siteConfig } from '@/lib/config'
 import SmartLink from '@/components/SmartLink'
+import { BrandAvatar } from './InfoCard'
 
 const Logo = props => {
   const { siteInfo } = props
   return (
     <SmartLink href='/' passHref legacyBehavior>
       <div className='flex flex-nowrap items-center cursor-pointer font-extrabold'>
-        <LazyImage
-          src={siteInfo?.icon}
-          width={24}
-          height={24}
-          alt={siteConfig('AUTHOR')}
-          className='mr-4 hidden md:block'
-        />
+        <div className='mr-3 hidden md:flex items-center'>
+          <BrandAvatar
+            icon={siteInfo?.icon}
+            size={26}
+            alt={siteConfig('AUTHOR')}
+          />
+        </div>
         <div id='logo-text' className='group rounded-xl flex-none relative'>
           <div
             className='heo-serif group-hover:opacity-0 opacity-100 visible group-hover:invisible text-xl my-auto rounded duration-200'

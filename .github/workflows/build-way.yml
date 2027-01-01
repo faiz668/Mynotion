@@ -1,0 +1,29 @@
+name: build-way
+on:
+  workflow_dispatch:
+permissions:
+  packages: write
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ghcr.io/faiz668/mynotion-way:latest
+          build-args: |
+            NOTION_PAGE_ID=86f4f4cfc8e28204962a81fbd8aa8916
+            NEXT_PUBLIC_THEME=heo
+            BUILD_THEMES=heo
+            NEXT_PUBLIC_SITE_URL=https://way.one2agi.com
+            NEXT_PUBLIC_LINK=https://way.one2agi.com
+            NEXT_PUBLIC_SITE_ROLE=content
+            NEXT_PUBLIC_CONTENT_SITE_URL=https://way.one2agi.com

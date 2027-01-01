@@ -17,6 +17,7 @@ import NotionPage from '@/components/NotionPage'
 import ShareBar from '@/components/ShareBar'
 import WWAds from '@/components/WWAds'
 import { siteConfig } from '@/lib/config'
+import { hasEnabledComments } from '@/lib/utils/comments'
 import { useGlobal } from '@/lib/global'
 import { loadWowJS } from '@/lib/plugins/wow'
 import { isBrowser } from '@/lib/utils'
@@ -127,7 +128,7 @@ const LayoutBase = props => {
           aria-hidden='true'
         />
       )}
-      {fullWidth ? null : <PostHeader {...props} isDarkMode={isDarkMode} />}
+      {fullWidth ? null : <PostHeader {...props} isDarkMode={isDarkMode} lock={props.lock} />}
     </header>
   )
 
@@ -448,14 +449,7 @@ const LayoutSlug = props => {
   }
 
   const commentEnable =
-    siteConfig('COMMENT_TWIKOO_ENV_ID') ||
-    siteConfig('COMMENT_WALINE_SERVER_URL') ||
-    siteConfig('COMMENT_VALINE_APP_ID') ||
-    siteConfig('COMMENT_GISCUS_REPO') ||
-    siteConfig('COMMENT_CUSDIS_APP_ID') ||
-    siteConfig('COMMENT_UTTERRANCES_REPO') ||
-    siteConfig('COMMENT_GITALK_CLIENT_ID') ||
-    siteConfig('COMMENT_WEBMENTION_ENABLE')
+    post?.comment !== 'Hide' && hasEnabledComments(siteConfig)
 
   const router = useRouter()
   const waiting404 = siteConfig('POST_WAITING_TIME_FOR_404') * 1000
@@ -534,8 +528,8 @@ const LayoutSlug = props => {
             </article>
 
             {/* 评论区 */}
-            {fullWidth ? null : (
-              <div className={`${commentEnable && post ? '' : 'hidden'}`}>
+            {!fullWidth && commentEnable && (
+              <div>
                 <hr className='my-4 border-dashed' />
                 {/* 评论区上方广告 */}
                 <div className='py-2'>

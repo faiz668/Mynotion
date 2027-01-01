@@ -1,5 +1,6 @@
 import BLOG from '@/blog.config'
-import { cleanCache } from '@/lib/cache/local_file_cache'
+import { clearDataCache } from '@/lib/cache/cache_manager'
+import { normalizeRevalidationPath } from '@/lib/server/revalidation'
 import { timingSafeEqual } from 'node:crypto'
 import {
   bootstrapRouteState,
@@ -8,6 +9,12 @@ import {
 import { revalidateContentPath } from '@/lib/notion-webhook/revalidateTargets'
 import { warmRevalidatedPath } from '@/lib/notion-webhook/warmPath'
 import { warmAllContentPaths } from '@/lib/notion-webhook/warmAll'
+
+export const config = {
+  api: { bodyParser: { sizeLimit: '32kb' } },
+  // Keep compatible with Hobby projects using legacy compute (60s limit).
+  maxDuration: 60
+}
 
 /**
  * On-Demand Revalidation API
@@ -20,12 +27,15 @@ import { warmAllContentPaths } from '@/lib/notion-webhook/warmAll'
  *   Body: { "path": "/article/my-post" }        — 刷新单个页面
  *   Body: { "paths": ["/", "/article/post-1"] }  — 批量刷新
  *   Body: { "all": true }                        — 全站刷新
+ *   Body: { "dirty": true } / { "bootstrap": true } / { "warmAll": true } — Mynotion webhook
  *
  * 环境变量：
  *   REVALIDATION_TOKEN — API 鉴权 Token（必须设置）
  */
 export default async function handler(req, res) {
+  res.setHeader?.('Cache-Control', 'no-store')
   if (req.method !== 'POST') {
+    res.setHeader?.('Allow', 'POST')
     return res.status(405).json({
       ok: false,
       message: 'Method Not Allowed. Use POST.'
@@ -50,7 +60,29 @@ export default async function handler(req, res) {
     return res.status(401).json({ ok: false, message: 'Unauthorized' })
   }
 
-  const { path, paths, all, dirty, bootstrap, warmAll } = req.body || {}
+  const {
+    path,
+    paths,
+    all,
+    invalidateData,
+    dirty,
+    bootstrap,
+    warmAll
+  } = req.body || {}
+  if (all !== undefined && typeof all !== 'boolean') {
+    return res.status(400).json({ ok: false, message: 'all must be a boolean' })
+  }
+  if (invalidateData !== undefined && typeof invalidateData !== 'boolean') {
+    return res
+      .status(400)
+      .json({ ok: false, message: 'invalidateData must be a boolean' })
+  }
+  if (all === true && invalidateData === false) {
+    return res
+      .status(400)
+      .json({ ok: false, message: 'all requires data invalidation' })
+  }
+
   const operationCount = [
     path !== undefined && path !== null,
     paths !== undefined && paths !== null,
@@ -127,7 +159,7 @@ export default async function handler(req, res) {
 
     // 全站刷新：清除本地缓存 + revalidate 首页
     if (all) {
-      cleanCache()
+      await clearDataCache()
       const results = []
       try {
         await res.revalidate('/')
@@ -143,12 +175,31 @@ export default async function handler(req, res) {
       })
     }
 
-    // 批量刷新
-    const targetPaths = paths || (path ? [path] : ['/'])
-    const results = []
+    // 批量刷新（使用 v4.11.1 normalizeRevalidationPath 防止路径穿越、外部 URL 或 /api/ 绕过）
+    const targetPaths = paths !== undefined ? paths : path !== undefined ? [path] : ['/']
+    if (
+      !Array.isArray(targetPaths) ||
+      targetPaths.length === 0 ||
+      targetPaths.length > 500
+    ) {
+      return res.status(400).json({
+        ok: false,
+        message: 'Provide between 1 and 500 local paths'
+      })
+    }
+    const normalizedPaths = targetPaths.map(normalizeRevalidationPath)
+    if (normalizedPaths.some(value => !value || value.startsWith('/api/'))) {
+      return res.status(400).json({
+        ok: false,
+        message: 'Invalid local page path'
+      })
+    }
+    if (invalidateData) {
+      await clearDataCache()
+    }
 
-    for (const p of targetPaths) {
-      const normalizedPath = normalizePath(p)
+    const results = []
+    for (const normalizedPath of normalizedPaths) {
       try {
         await res.revalidate(normalizedPath)
         results.push({ path: normalizedPath, revalidated: true })
@@ -167,26 +218,15 @@ export default async function handler(req, res) {
       results
     })
   } catch (error) {
-    console.error('[revalidate] Error:', error)
+    console.error(
+      '[revalidate] Error:',
+      error instanceof Error ? error.name : 'Error'
+    )
     return res.status(500).json({
       ok: false,
-      message: 'Revalidation failed',
-      error: error.message
+      message: 'Revalidation failed'
     })
   }
-}
-
-/**
- * 标准化路径：确保以 / 开头，去掉尾部 /
- */
-function normalizePath(p) {
-  if (!p || typeof p !== 'string') return '/'
-  let normalized = p.trim()
-  if (!normalized.startsWith('/')) normalized = '/' + normalized
-  if (normalized.length > 1 && normalized.endsWith('/')) {
-    normalized = normalized.slice(0, -1)
-  }
-  return normalized
 }
 
 function constantTimeTokenEqual(received, expected) {

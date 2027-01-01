@@ -319,6 +319,28 @@ const Style = () => {
         box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.65);
       }
 
+      /* ui17 深色模式下 Notion callout / quote 融入中性石墨灰，覆盖 styles/notion.css 蓝紫色 */
+      html.dark #theme-heo .notion-callout,
+      html[data-theme='dark'] #theme-heo .notion-callout {
+        background: var(--heo-surface-soft) !important;
+        border: 1px solid var(--heo-border) !important;
+        color: var(--heo-ink-prose) !important;
+        border-radius: 10px;
+      }
+      html.dark #theme-heo .notion-callout .notion-callout-text,
+      html.dark #theme-heo .notion-callout .notion-text,
+      html[data-theme='dark'] #theme-heo .notion-callout .notion-callout-text,
+      html[data-theme='dark'] #theme-heo .notion-callout .notion-text {
+        color: var(--heo-ink-prose) !important;
+      }
+      html.dark #theme-heo .notion-quote,
+      html[data-theme='dark'] #theme-heo .notion-quote {
+        background: var(--heo-surface-soft) !important;
+        border-color: var(--heo-border) !important;
+        border-left-color: var(--heo-accent) !important;
+        color: var(--heo-ink-prose) !important;
+      }
+
       /* 公告栏中的字体固定白色 */
       #theme-heo #announcement-content .notion {
         color: #f5f0e6;

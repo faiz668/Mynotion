@@ -73,9 +73,10 @@ const BlogPostListScroll = ({
         <div
           className={`${POST_TWO_COLS && '2xl:grid 2xl:grid-cols-2'} grid-cols-1 gap-5`}>
           {' '}
-          {postsToShow.map(post => (
+          {postsToShow.map((post, index) => (
             <BlogPostCard
-              key={post.id}
+              index={index}
+              key={post.id || post.slug || index}
               post={post}
               showSummary={showSummary}
               siteInfo={siteInfo}

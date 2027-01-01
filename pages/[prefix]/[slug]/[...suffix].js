@@ -48,6 +48,7 @@ export async function getStaticProps({
     slug,
     suffix,
     locale,
+    revalidateReason,
     isPageExplicitlyPrivate: isExplicitlyPrivate,
     allowSourceConfirmedWithoutRouteState: !BLOG.REDIS_URL
   })

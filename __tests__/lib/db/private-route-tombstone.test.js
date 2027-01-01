@@ -42,7 +42,18 @@ jest.mock('@/lib/cache/redis_fallback', () => ({
 
 jest.mock('@/lib/db/notion/getPostBlocks', () => ({
   fetchInBatches: jest.fn(),
-  fetchNotionPageBlocks: jest.fn(() => Promise.resolve({ block: {} })),
+  fetchNotionPageBlocks: jest.fn(() =>
+    Promise.resolve({
+      block: {
+        'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa': {
+          value: {
+            id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+            type: 'page'
+          }
+        }
+      }
+    })
+  ),
   formatNotionBlock: jest.fn(block => block)
 }))
 
@@ -261,22 +272,34 @@ describe('private route tombstone enforcement', () => {
   })
 
   test('keeps an active UUID compatibility route readable', async () => {
+    const directChildId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
     isExplicitlyPrivate.mockResolvedValue(false)
     fetchPageFromNotion.mockResolvedValue({
-      id: publishedPageId,
+      id: directChildId,
       title: 'Active direct page',
-      blockMap: { block: {} }
+      blockMap: {
+        block: {
+          [directChildId]: {
+            value: {
+              id: directChildId,
+              type: 'page',
+              parent_id: publishedPageId,
+              parent_table: 'block'
+            }
+          }
+        }
+      }
     })
 
     const props = await resolvePostProps({
       prefix: 'article',
-      slug: publishedPageId,
+      slug: directChildId,
       locale: 'zh-CN',
       isPageExplicitlyPrivate: isExplicitlyPrivate
     })
 
-    expect(props.post).toMatchObject({ id: publishedPageId })
-    expect(fetchPageFromNotion).toHaveBeenCalledWith(publishedPageId)
+    expect(props.post).toMatchObject({ id: directChildId })
+    expect(fetchPageFromNotion).toHaveBeenCalledWith(directChildId)
     expect(isExplicitlyPrivate).toHaveBeenCalledTimes(1)
   })
 })

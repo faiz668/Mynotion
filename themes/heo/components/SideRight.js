@@ -38,14 +38,14 @@ export default function SideRight(props) {
   return (
     <div id='sideRight' className='hidden lg:block w-64 xl:w-72 mt-4 space-y-4 h-full shrink-0'>
       <div className='heo-side-infocard'>
-        <InfoCard {...props} className='w-full wow fadeInUp' />
+        <InfoCard {...props} className='w-full' />
       </div>
 
       <div className='sticky top-20 space-y-4'>
         {/* 文章页显示目录（上锁文章不显示） */}
         {!lock && post && post.toc && post.toc.length > 0 && (
           <Card
-            className='wow fadeInUp border'
+            className='border'
             style={{
               background: 'var(--heo-surface-solid)',
               borderColor: 'var(--heo-border)',
@@ -56,7 +56,7 @@ export default function SideRight(props) {
         )}
 
         {/* 联系交流群 */}
-        <div className='wow fadeInUp'>
+        <div>
           <TouchMeCard />
         </div>
 
@@ -69,7 +69,7 @@ export default function SideRight(props) {
               color: 'var(--heo-ink)',
               boxShadow: 'var(--heo-shadow-xs)'
             }}
-            className='heo-side-latest border wow fadeInUp duration-200 rounded-xl lg:p-5 p-4 hidden lg:block'>
+            className='heo-side-latest border duration-200 rounded-xl lg:p-5 p-4 hidden lg:block'>
             <LatestPostsGroupMini {...props} />
           </div>
         )}

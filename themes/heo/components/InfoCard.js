@@ -82,7 +82,7 @@ export function MobileBrandBar() {
   const url3 = siteConfig('HEO_INFO_CARD_URL3', 'https://www.one2agi.com', CONFIG)
   return (
     <div
-      className='wow fadeInUp rounded-xl px-4 py-3 border flex items-center justify-between gap-3 mb-3'
+      className='rounded-xl px-4 py-3 border flex items-center justify-between gap-3 mb-3'
       style={{
         background: 'var(--heo-infocard-bg)',
         borderColor: 'rgba(218, 181, 90, 0.24)',
@@ -129,7 +129,7 @@ export function InfoCard(props) {
   const url3 = siteConfig('HEO_INFO_CARD_URL3', 'https://www.one2agi.com', CONFIG)
   return (
     <Card
-      className={`wow fadeInUp text-white flex flex-col w-full overflow-hidden relative border ${className}`}
+      className={`text-white flex flex-col w-full overflow-hidden relative border ${className}`}
       style={{
         background: 'var(--heo-infocard-bg)',
         borderColor: 'rgba(218, 181, 90, 0.22)',

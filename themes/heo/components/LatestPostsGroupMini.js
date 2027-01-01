@@ -46,14 +46,15 @@ export default function LatestPostsGroupMini({ latestPosts, siteInfo }) {
               />
             </div>
             <div
-              className={
-                (selected ? ' text-indigo-400 ' : 'dark:text-gray-200') +
-                ' text-sm overflow-x-hidden hover:text-indigo-600 px-2 duration-200 w-full rounded ' +
-                ' hover:text-indigo-400 dark:hover:text-yellow-600 cursor-pointer items-center flex'
-              }>
+              style={{ color: selected ? 'var(--heo-accent-text)' : 'var(--heo-ink)' }}
+              className='text-sm overflow-x-hidden px-2 duration-200 w-full rounded hover:opacity-80 cursor-pointer items-center flex'>
               <div>
-                <div className='line-clamp-2 menu-link'>{post.title}</div>
-                <div className='text-gray-400'>{post.lastEditedDay}</div>
+                <div className='line-clamp-2 menu-link font-medium'>{post.title}</div>
+                <div
+                  className='text-xs mt-0.5'
+                  style={{ color: 'var(--heo-ink-muted)', fontFamily: 'var(--heo-font-mono)' }}>
+                  {post.lastEditedDay}
+                </div>
               </div>
             </div>
           </SmartLink>

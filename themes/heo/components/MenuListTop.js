@@ -3,6 +3,36 @@ import { useGlobal } from '@/lib/global'
 import CONFIG from '../config'
 import { MenuItemDrop } from './MenuItemDrop'
 
+/**
+ * 过滤顶部导航中的「归档」入口（无论来自默认菜单还是 Notion CUSTOM_MENU）
+ */
+const isArchiveLink = link => {
+  if (!link) return false
+  const name = String(link.name || '').trim().toLowerCase()
+  const href = String(link.href || '').trim().toLowerCase()
+  const cleanHref = href.split(/[?#]/)[0].replace(/\.html$/, '')
+  return (
+    name === '归档' ||
+    name === 'archive' ||
+    name === 'archives' ||
+    cleanHref === '/archive' ||
+    href.startsWith('/archive/') ||
+    href.startsWith('/archive?') ||
+    href.startsWith('/archive#')
+  )
+}
+
+const stripArchiveRecursive = items => {
+  if (!Array.isArray(items)) return []
+  return items
+    .filter(item => item && !isArchiveLink(item))
+    .map(item =>
+      Array.isArray(item.subMenus)
+        ? { ...item, subMenus: stripArchiveRecursive(item.subMenus) }
+        : item
+    )
+}
+
 export const MenuListTop = props => {
   const { customNav, customMenu } = props
   const { locale } = useGlobal()
@@ -27,7 +57,7 @@ export const MenuListTop = props => {
       icon: 'fas fa-archive',
       name: locale.NAV.ARCHIVE,
       href: '/archive',
-      show: siteConfig('HEO_MENU_ARCHIVE', null, CONFIG)
+      show: siteConfig('HEO_MENU_ARCHIVE', false, CONFIG)
     }
   ]
 
@@ -35,10 +65,13 @@ export const MenuListTop = props => {
     links = links.concat(customNav)
   }
 
-  // 如果 开启自定义菜单，则覆盖Page生成的菜单
+  // 如果开启自定义菜单，则覆盖 Page 生成的菜单
   if (siteConfig('CUSTOM_MENU')) {
     links = customMenu
   }
+
+  // 严格移除顶部「归档」入口
+  links = stripArchiveRecursive(links)
 
   if (!links || links.length === 0) {
     return null
@@ -48,10 +81,10 @@ export const MenuListTop = props => {
     <>
       <nav
         id='nav-mobile'
-        className='leading-8 justify-center font-light w-full flex'>
-        {links?.map(
+        className='leading-8 justify-center font-medium w-full flex'>
+        {links.map(
           (link, index) =>
-            link && link.show && <MenuItemDrop key={index} link={link} />
+            link && link.show !== false && <MenuItemDrop key={index} link={link} />
         )}
       </nav>
     </>

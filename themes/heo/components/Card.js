@@ -1,9 +1,11 @@
-const Card = ({ children, headerSlot, className }) => {
-  return <div className={`${className || ''} card border dark:border-gray-700 rounded-xl lg:p-6 p-4`}>
-    <>{headerSlot}</>
-    <section>
-        {children}
-    </section>
-  </div>
+const Card = ({ children, headerSlot, className, style }) => {
+  return (
+    <div
+      style={style}
+      className={`${className || ''} card border rounded-xl lg:p-5 p-4`}>
+      <>{headerSlot}</>
+      <section>{children}</section>
+    </div>
+  )
 }
 export default Card

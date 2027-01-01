@@ -23,11 +23,19 @@ export default function SearchNav(props) {
     <div className="my-6 px-2">
         <SearchInput cRef={cRef} {...props} />
         {/* 分类 */}
-        <Card className="w-full mt-4 bg-white dark:bg-[#1a191d]">
-            <div className="dark:text-gray-200 mb-5 mx-3 text-3xl">
+        <Card
+          className='w-full mt-4'
+          style={{
+            background: 'var(--heo-surface-solid)',
+            borderColor: 'var(--heo-border)',
+            color: 'var(--heo-ink)'
+          }}>
+            <div
+              className='mb-5 mx-3 text-3xl font-bold'
+              style={{ color: 'var(--heo-ink)' }}>
                 {locale.COMMON.CATEGORY}:
             </div>
-            <div id="category-list" className="duration-200 flex flex-wrap mx-8">
+            <div id='category-list' className='duration-200 flex flex-wrap mx-8'>
                 {categoryOptions?.map(category => {
                   return (
                       <SmartLink
@@ -36,11 +44,12 @@ export default function SearchNav(props) {
                           passHref
                           legacyBehavior>
                           <div
+                              style={{ color: 'var(--heo-ink-secondary)' }}
                               className={
-                                  ' duration-300 dark:hover:text-white dark:text-gray-200 rounded-2xl px-3 cursor-pointer py-1 hover:bg-indigo-600 dark:hover:bg-yellow-600 hover:text-white'
+                                  'duration-300 rounded-2xl px-3 cursor-pointer py-1 heo-hover-accent-bg'
                               }
                           >
-                              <i className="mr-4 fas fa-folder" />
+                              <i className='mr-4 fas fa-folder' />
                               {category.name}({category.count})
                           </div>
                       </SmartLink>
@@ -49,8 +58,16 @@ export default function SearchNav(props) {
             </div>
         </Card>
         {/* 标签 */}
-        <Card className="w-full mt-4 bg-white dark:bg-[#1a191d]">
-            <div className="dark:text-gray-200 mb-5 ml-4 text-3xl">
+        <Card
+          className='w-full mt-4'
+          style={{
+            background: 'var(--heo-surface-solid)',
+            borderColor: 'var(--heo-border)',
+            color: 'var(--heo-ink)'
+          }}>
+            <div
+              className='mb-5 ml-4 text-3xl font-bold'
+              style={{ color: 'var(--heo-ink)' }}>
                 {locale.COMMON.TAGS}:
             </div>
             <div id="tags-list" className="duration-200 flex flex-wrap ml-8">

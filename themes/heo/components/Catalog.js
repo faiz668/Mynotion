@@ -83,9 +83,12 @@ const Catalog = ({ toc }) => {
                 <span
                   style={{
                     display: 'inline-block',
-                    marginLeft: tocItem.indentLevel * 16
+                    marginLeft: tocItem.indentLevel * 16,
+                    ...(activeSection === id
+                      ? { color: 'var(--heo-accent-text)' }
+                      : {})
                   }}
-                  className={`truncate ${activeSection === id ? 'font-bold text-indigo-600' : ''}`}>
+                  className={`truncate ${activeSection === id ? 'font-bold' : ''}`}>
                   {tocItem.text}
                 </span>
               </a>

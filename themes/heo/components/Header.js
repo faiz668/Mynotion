@@ -19,7 +19,6 @@ import SlideOver from './SlideOver'
  */
 const Header = props => {
   const [fixedNav, setFixedNav] = useState(false)
-  const [textWhite, setTextWhite] = useState(false)
   const [navBgWhite, setBgWhite] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
   // 是否存在文章页背景图（仅客户端检测）
@@ -42,21 +41,12 @@ const Header = props => {
     () =>
       throttle(() => {
         const scrollS = window.scrollY
-        // 导航栏设置 白色背景
         if (scrollS <= 1) {
-          setFixedNav(false)
+          setFixedNav(!!postBgRef.current)
           setBgWhite(false)
-          setTextWhite(false)
-
-          // 文章详情页特殊处理
-          if (postBgRef.current) {
-            setFixedNav(true)
-            setTextWhite(true)
-          }
         } else {
           // 向下滚动后的导航样式
           setFixedNav(true)
-          setTextWhite(false)
           setBgWhite(true)
         }
       }, 100),
@@ -155,10 +145,14 @@ const Header = props => {
       {/* 顶部导航菜单栏 */}
       <nav
         id='nav'
-        className={`z-20 h-16 top-0 w-full duration-300 transition-all
-            ${fixedNav ? 'fixed' : 'relative bg-transparent'} 
-            ${textWhite ? 'text-white ' : 'text-black dark:text-white'}  
-            ${navBgWhite ? 'bg-white dark:bg-[#18171d] shadow' : 'bg-transparent'}`}>
+        className={`z-20 h-16 top-0 w-full duration-300 transition-all backdrop-blur-md
+            ${fixedNav ? 'fixed' : 'relative'}
+            ${navBgWhite ? 'shadow-sm' : ''}`}
+        style={{
+          background: 'var(--heo-header-bg)',
+          borderBottom: '1px solid var(--heo-border)',
+          color: 'var(--heo-ink)'
+        }}>
         <div className='flex h-full mx-auto justify-between items-center max-w-[86rem] px-6'>
           {/* 左侧logo */}
           <Logo {...props} />

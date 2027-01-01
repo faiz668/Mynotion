@@ -59,6 +59,40 @@ const LayoutBase = props => {
   // 全屏模式下的最大宽度
   const { fullWidth, isDarkMode } = useGlobal()
   const router = useRouter()
+  const [readProgress, setReadProgress] = useState(0)
+  const isArticleRoute = Boolean(props?.post) && router.pathname.startsWith('/[prefix]')
+
+  // 同步 html[data-theme] 与 body.heo-is-article，确保首页与详情页共用同一套昼夜主题
+  useEffect(() => {
+    if (!isBrowser) return
+    document.body.classList.toggle('heo-is-article', isArticleRoute)
+    if (!isArticleRoute) document.body.classList.remove('heo-cinema-mode')
+    const html = document.documentElement
+    html.setAttribute('data-theme', isDarkMode ? 'dark' : 'light')
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) meta.setAttribute('content', isDarkMode ? '#121314' : '#f2eee4')
+    return () => {
+      document.body.classList.remove('heo-is-article')
+    }
+  }, [isArticleRoute, isDarkMode])
+
+  // 文章阅读进度细线
+  useEffect(() => {
+    if (!isBrowser || !isArticleRoute) {
+      setReadProgress(0)
+      return
+    }
+    const onScroll = () => {
+      const max = Math.max(
+        1,
+        document.documentElement.scrollHeight - window.innerHeight
+      )
+      setReadProgress(Math.min(100, Math.max(2, (window.scrollY / max) * 100)))
+    }
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [isArticleRoute, router.asPath])
 
   const HEO_HOME_BANNER_ENABLE = siteConfig(
     'HEO_HOME_BANNER_ENABLE',
@@ -77,13 +111,22 @@ const LayoutBase = props => {
       {/* 顶部导航 */}
       <Header {...props} />
 
-      {/* 通知横幅 */}
+      {/* 通知横幅（文章详情页不显示，保持沉浸阅读） */}
       {router.route === '/' ? (
         <>
-          <NoticeBar />
+          <div className='mt-4'>
+            <NoticeBar />
+          </div>
           {HEO_HOME_BANNER_ENABLE && <Hero {...props} />}
         </>
       ) : null}
+      {isArticleRoute && (
+        <div
+          className='heo-read-progress'
+          style={{ width: `${readProgress}%` }}
+          aria-hidden='true'
+        />
+      )}
       {fullWidth ? null : <PostHeader {...props} isDarkMode={isDarkMode} />}
     </header>
   )
@@ -102,8 +145,16 @@ const LayoutBase = props => {
   return (
     <div
       id='theme-heo'
-      className={`${siteConfig('FONT_STYLE')} bg-[#f7f9fe] dark:bg-[#18171d] h-full min-h-screen flex flex-col scroll-smooth`}>
+      className={`${siteConfig('FONT_STYLE')} h-full min-h-screen flex flex-col scroll-smooth`}>
       <Style />
+
+      {/* ui17 统一背景层：暖纸（白）/ 中性石墨灰（黑）+ 双角克制微光 + 46px 方格纸纹 + 细胶片噪点 */}
+      <div className='heo-ui17-stage' aria-hidden='true'>
+        <div className='heo-ui17-glow heo-ui17-glow-copper' />
+        <div className='heo-ui17-glow heo-ui17-glow-brass' />
+        <div className='heo-ui17-grid' />
+        <div className='heo-ui17-grain' />
+      </div>
 
       {/* 顶部嵌入 导航栏，首页放hero，文章页放文章详情 */}
       {headerSlot}
@@ -148,10 +199,10 @@ const LayoutIndex = props => {
   return (
     <>
       <SEO {...props} />
-      <div id='post-outer-wrapper' className='px-5 md:px-0'>
-        {/* 文章分类条 */}
+      <div id='post-outer-wrapper' className='px-5 md:px-0 mt-4'>
+        {/* 一级主题筛选栏 */}
         <CategoryBar {...props} />
-        {/* 二级专题胶囊栏 */}
+        {/* 二级专题栏（未选主题时引导先选主题） */}
         <TagFilterBar {...props} />
         {siteConfig('POST_LIST_STYLE') === 'page' ? (
           <BlogPostListPage {...props} />
@@ -169,18 +220,108 @@ const LayoutIndex = props => {
  * @returns
  */
 const LayoutPostList = props => {
+  const { NOTION_CONFIG } = useGlobal()
+  const router = useRouter()
+  const currentCategory = props?.category || router?.query?.category || null
+  const selectedTopic = router?.query?.topic ? String(router.query.topic) : null
+
+  // 当已选一级主题 + 二级专题 (?topic=...) 时，精确过滤文章列表并保持分页
+  const filteredProps = (() => {
+    if (!currentCategory || !selectedTopic) return props
+    const source = props?.allNavPages || props?.posts || []
+    const matched = source.filter(p => {
+      if (!p || (p.type && p.type !== 'Post')) return false
+      const catMatch =
+        p.category &&
+        String(p.category).trim() === String(currentCategory).trim()
+      const tagMatch =
+        (Array.isArray(p.tags) && p.tags.includes(selectedTopic)) ||
+        (Array.isArray(p.tagItems) &&
+          p.tagItems.some(t => t?.name === selectedTopic))
+      return catMatch && tagMatch
+    })
+    const isPageStyle = siteConfig('POST_LIST_STYLE') === 'page'
+    const postsPerPage = Math.max(
+      1,
+      parseInt(siteConfig('POSTS_PER_PAGE', 12, NOTION_CONFIG), 10) || 12
+    )
+    const topicPage = Math.max(1, parseInt(router?.query?.page, 10) || 1)
+    const normalizeTagItems = p => ({
+      ...p,
+      tagItems:
+        p.tagItems ||
+        (Array.isArray(p.tags) ? p.tags.map(name => ({ name })) : [])
+    })
+    const pagedPosts = isPageStyle
+      ? matched.slice((topicPage - 1) * postsPerPage, topicPage * postsPerPage)
+      : matched
+    return {
+      ...props,
+      posts: pagedPosts.map(normalizeTagItems),
+      postCount: matched.length,
+      page: isPageStyle ? topicPage : 1
+    }
+  })()
+
   return (
     <>
       <SEO {...props} />
-      <div id='post-outer-wrapper' className='px-5  md:px-0'>
-        {/* 文章分类条 */}
-        <CategoryBar {...props} />
-        {/* 二级专题胶囊栏 */}
-        <TagFilterBar {...props} />
+      <div id='post-outer-wrapper' className='px-5 md:px-0 mt-4'>
+        {/* 一级主题栏 */}
+        <CategoryBar {...props} category={currentCategory} />
+        {/* 二级专题栏（未选主题时引导先选主题） */}
+        <TagFilterBar {...props} category={currentCategory} />
+
+        {/* 三步路径状态条 */}
+        {(currentCategory || selectedTopic) && (
+          <div
+            className='mb-4 flex items-center justify-between gap-2 text-xs px-1 flex-wrap'
+            style={{ color: 'var(--heo-ink-muted)' }}>
+            <div className='flex items-center gap-1.5 flex-wrap'>
+              <SmartLink href='/' className='hover:underline' style={{ color: 'var(--heo-ink-secondary)' }}>
+                全部
+              </SmartLink>
+              {currentCategory && (
+                <>
+                  <span>/</span>
+                  <SmartLink
+                    href={`/category/${encodeURIComponent(currentCategory)}`}
+                    className='font-semibold hover:underline'
+                    style={{ color: selectedTopic ? 'var(--heo-ink-secondary)' : 'var(--heo-accent-text)' }}>
+                    {currentCategory}
+                  </SmartLink>
+                </>
+              )}
+              {selectedTopic && (
+                <>
+                  <span>/</span>
+                  <span className='font-semibold' style={{ color: 'var(--heo-accent-text)' }}>
+                    {selectedTopic}
+                  </span>
+                </>
+              )}
+              <span className='ml-1 opacity-80' style={{ fontFamily: 'var(--heo-font-mono)' }}>
+                · 共 {filteredProps.postCount ?? filteredProps.posts?.length ?? 0} 篇
+              </span>
+            </div>
+            {selectedTopic && (
+              <SmartLink
+                href={`/category/${encodeURIComponent(currentCategory)}`}
+                className='px-2 py-0.5 rounded-full border transition-opacity hover:opacity-80'
+                style={{
+                  borderColor: 'var(--heo-border-strong)',
+                  color: 'var(--heo-ink-secondary)'
+                }}>
+                清除专题
+              </SmartLink>
+            )}
+          </div>
+        )}
+
         {siteConfig('POST_LIST_STYLE') === 'page' ? (
-          <BlogPostListPage {...props} />
+          <BlogPostListPage {...filteredProps} />
         ) : (
-          <BlogPostListScroll {...props} />
+          <BlogPostListScroll {...filteredProps} />
         )}
       </div>
     </>
@@ -248,7 +389,14 @@ const LayoutArchive = props => {
   return (
     <>
       <SEO {...props} />
-      <div className='p-5 rounded-xl border dark:border-gray-600 max-w-6xl w-full bg-white dark:bg-[#1e1e1e]'>
+      <div
+        className='p-5 rounded-xl border max-w-6xl w-full'
+        style={{
+          background: 'var(--heo-surface-solid)',
+          borderColor: 'var(--heo-border)',
+          color: 'var(--heo-ink)',
+          boxShadow: 'var(--heo-shadow-xs)'
+        }}>
         {/* 文章分类条 */}
         <CategoryBar {...props} border={false} />
 
@@ -276,11 +424,28 @@ const LayoutSlug = props => {
   const { locale, fullWidth } = useGlobal()
 
   const [hasCode, setHasCode] = useState(false)
+  const [hasVideo, setHasVideo] = useState(false)
+  const [cinemaOn, setCinemaOn] = useState(false)
 
   useEffect(() => {
-    const hasCode = document.querySelectorAll('[class^="language-"]').length > 0
-    setHasCode(hasCode)
-  }, [])
+    setHasCode(document.querySelectorAll('[class^="language-"]').length > 0)
+    setHasVideo(
+      document.querySelectorAll(
+        '.notion-asset-wrapper-video, .notion-asset-wrapper-embed, #notion-article iframe, #notion-article video'
+      ).length > 0
+    )
+  }, [post?.id, lock])
+
+  useEffect(() => {
+    setCinemaOn(false)
+    if (isBrowser) document.body.classList.remove('heo-cinema-mode')
+  }, [post?.id])
+
+  const toggleCinema = () => {
+    const next = !cinemaOn
+    setCinemaOn(next)
+    if (isBrowser) document.body.classList.toggle('heo-cinema-mode', next)
+  }
 
   const commentEnable =
     siteConfig('COMMENT_TWIKOO_ENV_ID') ||
@@ -319,12 +484,27 @@ const LayoutSlug = props => {
     <>
       <SEO {...props} />
       <div
-        className={`article h-full w-full ${fullWidth ? '' : 'xl:max-w-5xl'} ${hasCode ? 'xl:w-[73.15vw]' : ''}  bg-white dark:bg-[#18171d] dark:border-gray-600 lg:hover:shadow lg:border rounded-2xl lg:px-2 lg:py-4 `}>
+        className={`heo-article-sheet article h-full w-full ${fullWidth ? '' : 'xl:max-w-4xl'} ${hasCode ? 'xl:w-[73.15vw]' : ''} rounded-2xl lg:px-4 lg:py-6 my-4`}>
         {/* 文章锁 */}
         {lock && <PostLock validPassword={validPassword} />}
 
         {!lock && post && (
           <div className='mx-auto md:w-full md:px-5'>
+            {hasVideo && (
+              <div className='flex justify-end px-5 pt-2'>
+                <button
+                  type='button'
+                  onClick={toggleCinema}
+                  style={{
+                    borderColor: 'var(--heo-accent-border)',
+                    color: cinemaOn ? 'var(--heo-btn-on-accent)' : 'var(--heo-accent-text)',
+                    background: cinemaOn ? 'var(--heo-accent)' : 'var(--heo-accent-soft)'
+                  }}
+                  className='text-xs font-semibold px-3 py-1 rounded-full border transition-all'>
+                  {cinemaOn ? '开灯阅读' : '影院关灯'}
+                </button>
+              </div>
+            )}
             {/* 文章主体 */}
             <article id='article-wrapper'>
               {/* Notion文章主体 */}
@@ -422,7 +602,7 @@ const Layout404 = props => {
                 </h1>
                 <div className='dark:text-white'>请尝试站内搜索寻找文章</div>
                 <SmartLink href='/'>
-                  <button className='bg-blue-500 py-2 px-4 text-white shadow rounded-lg hover:bg-blue-600 hover:shadow-md duration-200 transition-all'>
+                  <button className='heo-accent-btn py-2 px-4 shadow rounded-lg hover:shadow-md duration-200 transition-all'>
                     回到主页
                   </button>
                 </SmartLink>
@@ -453,7 +633,9 @@ const LayoutCategoryIndex = props => {
     <>
       <SEO {...props} />
       <div id='category-outer-wrapper' className='mt-8 px-5 md:px-0'>
-        <div className='text-4xl font-extrabold dark:text-gray-200 mb-5'>
+        <div
+          className='text-4xl font-extrabold mb-5'
+          style={{ color: 'var(--heo-ink)' }}>
           {locale.COMMON.CATEGORY}
         </div>
       <div
@@ -467,12 +649,22 @@ const LayoutCategoryIndex = props => {
               passHref
               legacyBehavior>
               <div
+                style={{
+                  background: 'var(--heo-surface-solid)',
+                  borderColor: 'var(--heo-border)',
+                  color: 'var(--heo-ink)'
+                }}
                 className={
-                  'group mr-5 mb-5 flex flex-nowrap items-center border bg-white text-2xl rounded-xl dark:hover:text-white px-4 cursor-pointer py-3 hover:text-white hover:bg-indigo-600 transition-all hover:scale-110 duration-150'
+                  'group mr-5 mb-5 flex flex-nowrap items-center border text-2xl rounded-xl px-4 cursor-pointer py-3 heo-hover-accent-bg transition-all hover:scale-110 duration-150'
                 }>
-                <HashTag className={'w-5 h-5 stroke-gray-500 stroke-2'} />
+                <HashTag className={'w-5 h-5 opacity-60 stroke-2'} />
                 {category.name}
-                <div className='bg-[#f1f3f8] ml-1 px-2 rounded-lg group-hover:text-indigo-600 '>
+                <div
+                  style={{
+                    background: 'var(--heo-surface-subtle)',
+                    color: 'var(--heo-ink-secondary)'
+                  }}
+                  className='heo-pill-count ml-1 px-2 rounded-lg'>
                   {category.count}
                 </div>
               </div>
@@ -498,7 +690,9 @@ const LayoutTagIndex = props => {
     <>
       <SEO {...props} />
       <div id='tag-outer-wrapper' className='px-5 mt-8 md:px-0'>
-        <div className='text-4xl font-extrabold dark:text-gray-200 mb-5'>
+        <div
+          className='text-4xl font-extrabold mb-5'
+          style={{ color: 'var(--heo-ink)' }}>
           {locale.COMMON.TAGS}
         </div>
       <div
@@ -512,12 +706,22 @@ const LayoutTagIndex = props => {
               passHref
               legacyBehavior>
               <div
+                style={{
+                  background: 'var(--heo-surface-solid)',
+                  borderColor: 'var(--heo-border)',
+                  color: 'var(--heo-ink)'
+                }}
                 className={
-                  'group flex flex-nowrap items-center border bg-white text-2xl rounded-xl dark:hover:text-white px-4 cursor-pointer py-3 hover:text-white hover:bg-indigo-600 transition-all hover:scale-110 duration-150'
+                  'group flex flex-nowrap items-center border text-2xl rounded-xl px-4 cursor-pointer py-3 heo-hover-accent-bg transition-all hover:scale-110 duration-150'
                 }>
-                <HashTag className={'w-5 h-5 stroke-gray-500 stroke-2'} />
+                <HashTag className={'w-5 h-5 opacity-60 stroke-2'} />
                 {tag.name}
-                <div className='bg-[#f1f3f8] ml-1 px-2 rounded-lg group-hover:text-indigo-600 '>
+                <div
+                  style={{
+                    background: 'var(--heo-surface-subtle)',
+                    color: 'var(--heo-ink-secondary)'
+                  }}
+                  className='heo-pill-count ml-1 px-2 rounded-lg'>
                   {tag.count}
                 </div>
               </div>

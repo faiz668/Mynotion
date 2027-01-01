@@ -53,14 +53,21 @@ export function InfoCard(props) {
   const url2 = siteConfig('HEO_INFO_CARD_URL2', null, CONFIG)
   const icon2 = siteConfig('HEO_INFO_CARD_ICON2', null, CONFIG)
   return (
-    <Card className='wow fadeInUp bg-[#4f65f0] dark:bg-yellow-600 text-white flex flex-col w-72 overflow-hidden relative'>
+    <Card
+      className='wow fadeInUp text-white flex flex-col w-72 overflow-hidden relative border'
+      style={{
+        background: 'var(--heo-infocard-bg)',
+        borderColor: 'rgba(218, 181, 90, 0.22)',
+        boxShadow: 'var(--heo-shadow-sm)',
+        color: '#f5f0e6'
+      }}>
       {/* 信息卡牌第一行 */}
       <div className='flex justify-between'>
         {/* 问候语 */}
         <GreetingsWords />
         {/* 头像 */}
         <div
-          className={`${isSlugPage ? 'absolute right-0 -mt-8 -mr-6 hover:opacity-0 hover:scale-150 blur' : 'cursor-pointer'} justify-center items-center flex dark:text-gray-100 transform transitaion-all duration-200`}>
+          className={`${isSlugPage ? 'absolute right-0 -mt-8 -mr-6 hover:opacity-0 hover:scale-150 blur' : 'cursor-pointer'} justify-center items-center flex transform transition-all duration-200`}>
           <LazyImage
             src={siteInfo?.icon}
             className='rounded-full'
@@ -71,23 +78,35 @@ export function InfoCard(props) {
         </div>
       </div>
 
-      <h2 className='text-3xl font-extrabold mt-3'>{siteConfig('AUTHOR')}</h2>
+      <h2 className='heo-sans text-2xl font-bold mt-3' style={{ color: '#efede8' }}>{siteConfig('AUTHOR')}</h2>
 
       {/* 公告栏 */}
-      <Announcement post={notice} style={{ color: 'white !important' }} />
+      <Announcement post={notice} style={{ color: '#d2d0ca' }} />
 
       <div className='flex justify-between'>
-        <div className='flex space-x-3  hover:text-black dark:hover:text-white'>
+        <div className='flex space-x-2'>
           {/* 两个社交按钮 */}
           {url1 && (
-            <div className='w-10 text-center bg-indigo-400 p-2 rounded-full  transition-colors duration-200 dark:bg-yellow-500 dark:hover:bg-black hover:bg-white'>
+            <div
+              className='w-9 h-9 text-center flex items-center justify-center rounded-full border transition-opacity duration-200 hover:opacity-80'
+              style={{
+                background: 'var(--heo-infocard-pill)',
+                borderColor: 'var(--heo-infocard-pill-border)',
+                color: '#efede8'
+              }}>
               <SmartLink href={url1}>
                 <i className={icon1} />
               </SmartLink>
             </div>
           )}
           {url2 && (
-            <div className='bg-indigo-400 p-2 rounded-full w-10 items-center flex justify-center transition-colors duration-200 dark:bg-yellow-500 dark:hover:bg-black hover:bg-white'>
+            <div
+              className='w-9 h-9 items-center flex justify-center rounded-full border transition-opacity duration-200 hover:opacity-80'
+              style={{
+                background: 'var(--heo-infocard-pill)',
+                borderColor: 'var(--heo-infocard-pill-border)',
+                color: '#efede8'
+              }}>
               <SmartLink href={url2}>
                 <i className={icon2} />
               </SmartLink>
@@ -114,15 +133,14 @@ function MoreButton() {
   return (
     <SmartLink href={url3}>
       <div
-        className={
-          'group bg-indigo-400 dark:bg-yellow-500 hover:bg-white dark:hover:bg-black hover:text-black dark:hover:text-white flex items-center transition-colors duration-200 py-2 px-3 rounded-full space-x-1'
-        }>
-        <ArrowRightCircle
-          className={
-            'group-hover:stroke-black dark:group-hover:stroke-white w-6 h-6 transition-all duration-100'
-          }
-        />
-        <div className='font-bold'>{text3}</div>
+        style={{
+          background: 'var(--heo-infocard-pill)',
+          borderColor: 'var(--heo-infocard-pill-border)',
+          color: '#efede8'
+        }}
+        className='group border hover:opacity-85 flex items-center transition-all duration-200 py-1.5 px-3 rounded-full space-x-1.5 text-sm'>
+        <ArrowRightCircle className='w-4 h-4' />
+        <div className='font-semibold'>{text3}</div>
       </div>
     </SmartLink>
   )
@@ -148,7 +166,12 @@ function GreetingsWords() {
   return (
     <div
       onClick={handleChangeGreeting}
-      className=' select-none cursor-pointer py-1 px-2 bg-indigo-400 hover:bg-indigo-50  hover:text-indigo-950 dark:bg-yellow-500 dark:hover:text-white dark:hover:bg-black text-sm rounded-lg  duration-200 transition-colors'>
+      style={{
+        background: 'rgba(178, 92, 52, 0.22)',
+        borderColor: 'rgba(218, 181, 90, 0.32)',
+        color: '#e6c674'
+      }}
+      className='select-none cursor-pointer py-1 px-2.5 border text-xs font-semibold rounded-full duration-200 transition-opacity hover:opacity-85'>
       {greeting}
     </div>
   )

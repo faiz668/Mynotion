@@ -21,20 +21,26 @@ export const MenuItemCollapse = ({ link }) => {
     changeIsOpen(!isOpen)
   }
 
-  if (!link || !link.show) {
+  if (!link || link.show === false) {
     return null
   }
 
   return (
     <>
       <div
-        className='select-none w-full p-2 border dark:border-gray-600 rounded-lg text-left dark:bg-[#1e1e1e]'
+        style={{
+          background: 'var(--heo-surface-solid)',
+          borderColor: 'var(--heo-border)',
+          color: 'var(--heo-ink)'
+        }}
+        className='select-none w-full p-2 border rounded-lg text-left'
         onClick={toggleShow}>
         {!hasSubMenu && (
           <SmartLink
             href={link?.href}
             target={link?.target}
-            className='font-extralight  flex justify-between pl-2 pr-4 dark:text-gray-200 no-underline tracking-widest'>
+            style={{ color: 'var(--heo-ink)' }}
+            className='font-extralight flex justify-between pl-2 pr-4 no-underline tracking-widest'>
             <span className=' transition-all items-center duration-200'>
               {link?.icon && <i className={link.icon + ' mr-4'} />}
               {link?.name}
@@ -44,13 +50,15 @@ export const MenuItemCollapse = ({ link }) => {
         {hasSubMenu && (
           <div
             onClick={hasSubMenu ? toggleOpenSubMenu : null}
-            className='font-extralight flex items-center justify-between pl-2 pr-4 cursor-pointer  dark:text-gray-200 no-underline tracking-widest'>
+            style={{ color: 'var(--heo-ink)' }}
+            className='font-extralight flex items-center justify-between pl-2 pr-4 cursor-pointer no-underline tracking-widest'>
             <span className='transition-all items-center duration-200'>
               {link?.icon && <i className={link.icon + ' mr-4'} />}
               {link?.name}
             </span>
             <i
-              className={`select-none px-2 fas fa-chevron-left transition-all duration-200 ${isOpen ? '-rotate-90' : ''} text-gray-400`}></i>
+              style={{ color: 'var(--heo-ink-muted)' }}
+              className={`select-none px-2 fas fa-chevron-left transition-all duration-200 ${isOpen ? '-rotate-90' : ''}`}></i>
           </div>
         )}
       </div>
@@ -62,7 +70,11 @@ export const MenuItemCollapse = ({ link }) => {
             return (
               <div
                 key={index}
-                className='dark:bg-hexo-black-gray dark:text-gray-200 text-left px-3 justify-start bg-gray-50 hover:bg-gray-50 dark:hover:bg-gray-900 tracking-widest transition-all duration-200  py-3 pr-6'>
+                style={{
+                  background: 'var(--heo-surface-soft)',
+                  color: 'var(--heo-ink-secondary)'
+                }}
+                className='text-left px-3 justify-start heo-hover-accent-text tracking-widest transition-all duration-200 py-3 pr-6'>
                 <SmartLink href={sLink.href} target={link?.target}>
                   <span className='text-sm ml-4 whitespace-nowrap'>
                     {link?.icon && <i className={sLink.icon + ' mr-2'} />}{' '}

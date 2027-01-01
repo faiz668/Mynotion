@@ -24,6 +24,10 @@ const BlogPostListScroll = ({
   const POSTS_PER_PAGE = siteConfig('POSTS_PER_PAGE', null, NOTION_CONFIG)
   const postsToShow = getListByPage(posts, page, POSTS_PER_PAGE)
 
+  useEffect(() => {
+    updatePage(1)
+  }, [posts])
+
   let hasMore = false
   if (posts) {
     const totalCount = posts.length

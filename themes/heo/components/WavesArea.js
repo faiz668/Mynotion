@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
  */
 export default function WavesArea() {
   const { isDarkMode } = useGlobal()
-  const color = isDarkMode ? '#18171d' : '#f7f9fe'
+  const color = isDarkMode ? '#121314' : '#f2eee4'
   const [showWave, setShowWave] = useState(true)
 
   useEffect(() => {

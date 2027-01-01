@@ -1,38 +1,52 @@
 import { useGlobal } from '@/lib/global'
 import { saveDarkModeToLocalStorage } from '@/themes/theme'
 import { Moon, Sun } from '@/components/HeroIcons'
-import { useImperativeHandle } from 'react'
+import { useEffect, useImperativeHandle } from 'react'
 
 /**
- * 深色模式按钮
+ * 深色/浅色模式切换（同步 html class、data-theme 与 theme-color）
  */
-const DarkModeButton = (props) => {
+const DarkModeButton = props => {
   const { cRef, className } = props
   const { isDarkMode, updateDarkMode } = useGlobal()
 
-  /**
-   * 对外暴露方法
-   */
-  useImperativeHandle(cRef, () => {
-    return {
-      handleChangeDarkMode: () => {
-        handleChangeDarkMode()
-      }
-    }
-  })
+  const applyThemeDom = dark => {
+    const htmlElement = document.documentElement
+    htmlElement.classList.remove(dark ? 'light' : 'dark')
+    htmlElement.classList.add(dark ? 'dark' : 'light')
+    htmlElement.setAttribute('data-theme', dark ? 'dark' : 'light')
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) meta.setAttribute('content', dark ? '#121314' : '#f2eee4')
+  }
 
-  // 用户手动设置主题
+  useEffect(() => {
+    applyThemeDom(isDarkMode)
+  }, [isDarkMode])
+
   const handleChangeDarkMode = () => {
     const newStatus = !isDarkMode
     saveDarkModeToLocalStorage(newStatus)
     updateDarkMode(newStatus)
-    const htmlElement = document.getElementsByTagName('html')[0]
-    htmlElement.classList?.remove(newStatus ? 'light' : 'dark')
-    htmlElement.classList?.add(newStatus ? 'dark' : 'light')
+    applyThemeDom(newStatus)
   }
 
-  return <div onClick={handleChangeDarkMode} className={`${className || ''} cursor-pointer hover: scale-100 hover:bg-black hover:bg-opacity-10 rounded-full w-10 h-10 flex justify-center items-center duration-200 transition-all`}>
-    <div id='darkModeButton' className=' cursor-pointer hover: scale-50 w-10 h-10 '> {isDarkMode ? <Sun /> : <Moon />}</div>
-  </div>
+  useImperativeHandle(cRef, () => ({
+    handleChangeDarkMode
+  }))
+
+  return (
+    <button
+      type='button'
+      onClick={handleChangeDarkMode}
+      aria-label={isDarkMode ? '切换为日间暖纸模式' : '切换为夜间石墨模式'}
+      title={isDarkMode ? '切换为日间暖纸模式' : '切换为夜间石墨模式'}
+      style={{ color: 'var(--heo-ink-secondary)' }}
+      className={`${className || ''} cursor-pointer rounded-full w-9 h-9 flex justify-center items-center duration-200 transition-colors hover:opacity-80`}>
+      <span id='darkModeButton' className='w-5 h-5 flex items-center justify-center'>
+        {isDarkMode ? <Sun /> : <Moon />}
+      </span>
+    </button>
+  )
 }
+
 export default DarkModeButton

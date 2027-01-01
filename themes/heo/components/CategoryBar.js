@@ -5,26 +5,22 @@ import { useRouter } from 'next/router'
 import { useRef, useState } from 'react'
 
 /**
- * 博客列表上方嵌入条
- * @param {*} props
- * @returns
+ * 一级主题筛选栏（先选主题 → 再选专题 → 最后文章）
  */
 export default function CategoryBar(props) {
-  const { categoryOptions, border = true } = props
+  const { categoryOptions, border = true, category: propCategory } = props
   const { locale } = useGlobal()
+  const router = useRouter()
+  const activeCategory = propCategory || router?.query?.category || null
   const [scrollRight, setScrollRight] = useState(false)
-  // 创建一个ref引用
   const categoryBarItemsRef = useRef(null)
 
-  // 点击#right时，滚动#category-bar-items到最右边
   const handleToggleScroll = () => {
     if (categoryBarItemsRef.current) {
       const { scrollWidth, clientWidth } = categoryBarItemsRef.current
-      if (scrollRight) {
-        categoryBarItemsRef.current.scrollLeft = 0
-      } else {
-        categoryBarItemsRef.current.scrollLeft = scrollWidth - clientWidth
-      }
+      categoryBarItemsRef.current.scrollLeft = scrollRight
+        ? 0
+        : scrollWidth - clientWidth
       setScrollRight(!scrollRight)
     }
   }
@@ -32,52 +28,89 @@ export default function CategoryBar(props) {
   return (
     <div
       id='category-bar'
-      className={`wow fadeInUp flex flex-nowrap justify-between items-center h-12 mb-4 space-x-2 w-full lg:bg-white dark:lg:bg-[#1e1e1e]  
-            ${border ? 'lg:border lg:hover:border dark:lg:border-gray-800 hover:border-indigo-600 dark:hover:border-yellow-600 ' : ''}  py-2 lg:px-2 rounded-xl transition-colors duration-200`}>
+      style={{
+        background: 'var(--heo-surface-solid)',
+        borderColor: 'var(--heo-border)',
+        boxShadow: border ? 'var(--heo-shadow-xs)' : 'none'
+      }}
+      className={`wow fadeInUp flex flex-nowrap justify-between items-center h-12 px-3 w-full transition-all duration-200 ${
+        border ? 'border rounded-t-xl' : 'rounded-xl'
+      }`}>
       <div
         id='category-bar-items'
         ref={categoryBarItemsRef}
-        className='scroll-smooth max-w-4xl rounded-lg scroll-hidden flex justify-start flex-nowrap items-center overflow-x-scroll'>
-        <MenuItem href='/' name={locale.NAV.INDEX} />
+        className='scroll-smooth max-w-4xl rounded-lg scroll-hidden flex justify-start flex-nowrap items-center overflow-x-auto gap-1 pr-2'>
+        <span
+          className='text-xs font-bold whitespace-nowrap mr-1.5 flex-shrink-0'
+          style={{ color: 'var(--heo-ink-muted)' }}>
+          主题:
+        </span>
+        <MenuItem
+          href='/'
+          name='全部'
+          selected={!activeCategory}
+        />
         {categoryOptions?.map((c, index) => (
-          <MenuItem key={index} href={`/category/${c.name}`} name={c.name} />
+          <MenuItem
+            key={c?.name || index}
+            href={`/category/${encodeURIComponent(c.name)}`}
+            name={c.name}
+            count={c.count}
+            selected={activeCategory === c.name}
+          />
         ))}
       </div>
 
-      <div id='category-bar-next' className='flex items-center justify-center'>
-        <div
+      <div id='category-bar-next' className='flex items-center justify-center flex-shrink-0 pl-2'>
+        <button
+          type='button'
           id='right'
-          className='cursor-pointer mx-2 dark:text-gray-300 dark:hover:text-yellow-600 hover:text-indigo-600'
+          aria-label='滚动主题栏'
+          className='cursor-pointer mx-1.5 transition-colors duration-200'
+          style={{ color: 'var(--heo-ink-muted)' }}
           onClick={handleToggleScroll}>
           {scrollRight ? (
-            <ChevronDoubleLeft className={'w-5 h-5'} />
+            <ChevronDoubleLeft className='w-4 h-4' />
           ) : (
-            <ChevronDoubleRight className={'w-5 h-5'} />
+            <ChevronDoubleRight className='w-4 h-4' />
           )}
-        </div>
+        </button>
         <SmartLink
           href='/category'
-          className='whitespace-nowrap font-bold text-gray-900 dark:text-white transition-colors duration-200 hover:text-indigo-600 dark:hover:text-yellow-600'>
-          {locale.MENU.CATEGORY}
+          className='whitespace-nowrap text-xs font-bold transition-colors duration-200 px-2 py-1 rounded-md'
+          style={{ color: 'var(--heo-ink-secondary)' }}>
+          {locale.MENU.CATEGORY} →
         </SmartLink>
       </div>
     </div>
   )
 }
 
-/**
- * 按钮
- * @param {*} param0
- * @returns
- */
-const MenuItem = ({ href, name }) => {
-  const router = useRouter()
-  const { category } = router.query
-  const selected = category === name
+const MenuItem = ({ href, name, count, selected }) => {
   return (
-    <div
-      className={`whitespace-nowrap mr-2 duration-200 transition-all font-bold px-2 py-0.5 rounded-md text-gray-900 dark:text-white hover:text-white hover:bg-indigo-600 dark:hover:bg-yellow-600 ${selected ? 'text-white bg-indigo-600 dark:bg-yellow-600' : ''}`}>
-      <SmartLink href={href}>{name}</SmartLink>
-    </div>
+    <SmartLink
+      href={href}
+      style={
+        selected
+          ? {
+              background: 'var(--heo-accent)',
+              color: 'var(--heo-btn-on-accent)'
+            }
+          : {
+              color: 'var(--heo-ink-secondary)'
+            }
+      }
+      className={`whitespace-nowrap duration-150 transition-all font-bold text-sm px-2.5 py-1 rounded-lg inline-flex items-center gap-1 flex-shrink-0 ${
+        selected ? 'shadow-sm' : 'hover:opacity-80'
+      }`}>
+      <span>{name}</span>
+      {typeof count === 'number' && (
+        <span
+          className='text-[11px] opacity-75'
+          style={{ fontFamily: 'var(--heo-font-mono)' }}>
+          {count}
+        </span>
+      )}
+    </SmartLink>
   )
 }

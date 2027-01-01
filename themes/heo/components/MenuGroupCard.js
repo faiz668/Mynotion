@@ -34,7 +34,7 @@ const MenuGroupCard = props => {
   ]
 
   return (
-    <nav id='nav' className='dark:text-gray-200 w-full px-5'>
+    <nav id='nav' className='w-full px-5' style={{ color: 'var(--heo-ink)' }}>
       {links.map((link, index) => {
         if (link.show) {
           return (
@@ -44,7 +44,7 @@ const MenuGroupCard = props => {
                 href={link.href}
                 target={link?.target}
                 className={
-                  'w-full flex items-center justify-between py-1 hover:scale-105 duration-200 transform dark:hover:text-indigo-400 hover:text-indigo-600 px-2 cursor-pointer'
+                  'w-full flex items-center justify-between py-1 hover:scale-105 duration-200 transform heo-hover-accent-text px-2 cursor-pointer'
                 }>
                 <>
                   <div>{link.name} :</div>

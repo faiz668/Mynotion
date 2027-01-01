@@ -24,7 +24,7 @@ export default function PostHeader({ post, siteInfo, isDarkMode }) {
       id='post-bg'
       className='md:mb-0 -mb-5 w-full h-[30rem] relative md:flex-shrink-0 overflow-hidden bg-cover bg-center bg-no-repeat z-10'
       style={{
-        '--heo-post-bg-accent': isDarkMode ? '#CA8A04' : '#0060e0'
+        '--heo-post-bg-accent': isDarkMode ? '#141517' : '#262118'
       }}>
       <style jsx>{`
         .coverdiv:after {
@@ -69,7 +69,13 @@ export default function PostHeader({ post, siteInfo, isDarkMode }) {
                   className='mr-4'
                   passHref
                   legacyBehavior>
-                  <div className='cursor-pointer font-sm font-bold px-3 py-1 rounded-lg  hover:bg-white text-white bg-blue-500 dark:bg-yellow-500 hover:text-blue-500 duration-200 '>
+                  <div
+                    className='cursor-pointer text-sm font-semibold px-3 py-1 rounded-full hover:opacity-90 duration-200 border'
+                    style={{
+                      background: 'rgba(178, 92, 52, 0.28)',
+                      borderColor: 'rgba(218, 181, 90, 0.42)',
+                      color: '#f5ebd1'
+                    }}>
                     {post.category}
                   </div>
                 </SmartLink>
@@ -96,8 +102,8 @@ export default function PostHeader({ post, siteInfo, isDarkMode }) {
             )}
           </div>
 
-          {/* 文章Title */}
-          <div className='max-w-5xl font-bold text-3xl lg:text-5xl md:leading-snug shadow-text-md flex  justify-center md:justify-start text-white'>
+          {/* 文章Title（ui17：长文标题用衬线体） */}
+          <div className='heo-serif max-w-5xl font-bold text-3xl lg:text-5xl md:leading-snug shadow-text-md flex justify-center md:justify-start text-white'>
             {siteConfig('POST_TITLE_ICON') && (
               <NotionIcon icon={post.pageIcon} />
             )}

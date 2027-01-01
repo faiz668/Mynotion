@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -e
+
+if [ "$VERCEL_ENV" = "preview" ]; then
+  BUILD_THEMES="${BUILD_THEMES:-heo}" \
+  NEXT_PUBLIC_THEME="${NEXT_PUBLIC_THEME:-heo}" \
+  BUILD_MODE=true \
+  NOTION_BUILD_RATE_MAX_PER_MINUTE=50 \
+  NOTION_BUILD_RATE_MIN_INTERVAL_MS=1200 \
+  next build
+else
+  BUILD_MODE=true \
+  NOTION_BUILD_RATE_MAX_PER_MINUTE=50 \
+  NOTION_BUILD_RATE_MIN_INTERVAL_MS=1200 \
+  next build
+fi

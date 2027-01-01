@@ -1,5 +1,6 @@
 import BLOG from '@/blog.config'
 import DarkModeButton from '@/components/DarkModeButton'
+import { siteConfig } from '@/lib/config'
 import { useGlobal } from '@/lib/global'
 import { Dialog, Transition } from '@headlessui/react'
 import SmartLink from '@/components/SmartLink'
@@ -11,6 +12,7 @@ import {
   useRef,
   useState
 } from 'react'
+import CONFIG from '../config'
 import { MenuListSide } from './MenuListSide'
 import TagGroups from './TagGroups'
 
@@ -23,6 +25,11 @@ export default function SlideOver(props) {
   const [open, setOpen] = useState(false)
   const { locale } = useGlobal()
   const router = useRouter()
+  const githubUrl = siteConfig(
+    'HEO_INFO_CARD_URL2',
+    'https://github.com/one2agi',
+    CONFIG
+  )
   /**
    * 函数组件暴露方法useImperativeHandle
    **/
@@ -108,7 +115,13 @@ export default function SlideOver(props) {
                         {/* 导航按钮 */}
                         <div className='gap-2 grid grid-cols-2'>
                           <Button title={'主页'} url={'/'} />
-                          <Button title={'关于'} url={'/about'} />
+                          {githubUrl && (
+                            <Button
+                              title={'GitHub'}
+                              url={githubUrl}
+                              external
+                            />
+                          )}
                         </div>
                         {/* 用户自定义菜单 */}
                         <MenuListSide {...props} />
@@ -202,10 +215,11 @@ function DarkModeBlockButton() {
 /**
  * 一个简单的按钮
  */
-function Button({ title, url }) {
+function Button({ title, url, external = false }) {
   return (
     <SmartLink
       href={url}
+      {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
       style={{
         background: 'var(--heo-surface-soft)',
         borderColor: 'var(--heo-border)',
@@ -214,7 +228,8 @@ function Button({ title, url }) {
       className={
         'duration-200 hover:shadow-md heo-hover-accent-bg flex cursor-pointer justify-between items-center px-2 py-2 border rounded-lg'
       }>
-      {title}
+      <span>{title}</span>
+      {external && <span className='text-xs opacity-60'>↗</span>}
     </SmartLink>
   )
 }

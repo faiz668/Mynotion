@@ -618,7 +618,7 @@ export const buildRichMetaDescription = (text, type, context = {}) => {
  * @param {*} locale
  */
 export const getSEOMeta = (props, router, locale) => {
-  const { post, siteInfo, tag, category, page } = props
+  const { post, siteInfo, tag, category, page, resource } = props
   const keyword = router?.query?.s
 
   switch (router.route) {
@@ -700,6 +700,24 @@ export const getSEOMeta = (props, router, locale) => {
         image: `${siteInfo?.pageCover}`,
         slug: 'category',
         type: 'website'
+      }
+    case '/resources':
+      return {
+        title: `资源导航 | ${siteInfo?.title}`,
+        description: '精选 AI 工具与优质站点导航，查看入门到精通详解并一键直达官网。',
+        image: `${siteInfo?.pageCover}`,
+        slug: 'resources',
+        type: 'website'
+      }
+    case '/resources/[slug]':
+      return {
+        title: resource?.name
+          ? `${resource.name} | 资源导航 | ${siteInfo?.title}`
+          : `资源导航 | ${siteInfo?.title}`,
+        description: resource?.summary || '精选 AI 工具与优质站点详情介绍。',
+        image: `${siteInfo?.pageCover}`,
+        slug: resource?.slug ? `resources/${resource.slug}` : 'resources',
+        type: 'article'
       }
     default: {
       const postCategory = Array.isArray(post?.category)

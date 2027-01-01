@@ -51,6 +51,8 @@ import CONFIG from './config'
 import { Style } from './style'
 import AISummary from '@/components/AISummary'
 import ArticleExpirationNotice from '@/components/ArticleExpirationNotice'
+import ResourceBlocks from '@/components/ResourceBlocks'
+import { RESOURCE_CATEGORIES } from '@/lib/notion-resources'
 
 /**
  * 基础布局 采用上中下布局，移动端使用顶部侧边导航栏
@@ -761,6 +763,255 @@ const LayoutTagIndex = props => {
   )
 }
 
+/**
+ * 资源导航首页
+ * @param {*} props
+ * @returns
+ */
+const LayoutResourcesIndex = props => {
+  const { resourceData } = props
+  const configured = Boolean(resourceData?.configured)
+  const items = Array.isArray(resourceData?.items) ? resourceData.items : []
+
+  const knownCategories = Array.isArray(RESOURCE_CATEGORIES)
+    ? RESOURCE_CATEGORIES
+    : []
+  const groups = knownCategories
+    .map(category => ({
+      category,
+      items: items.filter(item => item?.category === category)
+    }))
+    .filter(group => group.items.length > 0)
+
+  const extraItems = items.filter(
+    item => !knownCategories.includes(item?.category)
+  )
+  if (extraItems.length > 0) {
+    groups.push({ category: '其他资源', items: extraItems })
+  }
+
+  return (
+    <>
+      <SEO {...props} />
+      <div id='resources-outer-wrapper' className='px-5 md:px-0 mt-4 mb-10'>
+        <header className='mb-6'>
+          <h1
+            className='heo-serif text-3xl sm:text-4xl font-bold tracking-tight'
+            style={{ color: 'var(--heo-ink)' }}>
+            资源导航
+          </h1>
+          <p
+            className='mt-2 text-sm sm:text-[15px] leading-relaxed'
+            style={{ color: 'var(--heo-ink-muted)' }}>
+            精选 AI 工具与优质站点，点卡片查看入门到精通详解，也可右下角一键直达
+          </p>
+        </header>
+
+        {!configured ? (
+          <div
+            className='rounded-2xl border p-6 sm:p-8'
+            style={{
+              background: 'var(--heo-surface-solid)',
+              borderColor: 'var(--heo-border)',
+              color: 'var(--heo-ink)',
+              boxShadow: 'var(--heo-shadow-xs)'
+            }}>
+            <div className='text-base font-bold mb-2'>尚未配置资源导航数据源</div>
+            <p
+              className='text-sm leading-relaxed'
+              style={{ color: 'var(--heo-ink-muted)' }}>
+              请在服务端环境变量中配置{' '}
+              <code
+                className='px-1.5 py-0.5 rounded text-xs'
+                style={{
+                  background: 'var(--heo-surface-subtle)',
+                  color: 'var(--heo-accent-text)',
+                  fontFamily: 'var(--heo-font-mono)'
+                }}>
+                NOTION_RESOURCES_DATABASE_ID
+              </code>{' '}
+              与{' '}
+              <code
+                className='px-1.5 py-0.5 rounded text-xs'
+                style={{
+                  background: 'var(--heo-surface-subtle)',
+                  color: 'var(--heo-accent-text)',
+                  fontFamily: 'var(--heo-font-mono)'
+                }}>
+                NOTION_TOKEN
+              </code>{' '}
+              ，并确保该 Notion 数据库已连接对应集成后重新构建或刷新。
+            </p>
+          </div>
+        ) : groups.length === 0 ? (
+          <div
+            className='rounded-2xl border p-6 sm:p-8'
+            style={{
+              background: 'var(--heo-surface-solid)',
+              borderColor: 'var(--heo-border)',
+              color: 'var(--heo-ink)',
+              boxShadow: 'var(--heo-shadow-xs)'
+            }}>
+            <p className='text-sm' style={{ color: 'var(--heo-ink-muted)' }}>
+              {resourceData?.error
+                ? '资源数据库暂时无法读取，请稍后重试。'
+                : '暂无已发布的资源条目。'}
+            </p>
+          </div>
+        ) : (
+          <div className='space-y-8'>
+            {groups.map(group => (
+              <section key={group.category} aria-label={group.category}>
+                <div className='flex items-center gap-2.5 mb-3.5'>
+                  <h2
+                    className='heo-serif text-xl font-bold'
+                    style={{ color: 'var(--heo-ink)' }}>
+                    {group.category}
+                  </h2>
+                  <span
+                    className='text-xs px-2 py-0.5 rounded-full'
+                    style={{
+                      background: 'var(--heo-surface-subtle)',
+                      color: 'var(--heo-ink-secondary)',
+                      fontFamily: 'var(--heo-font-mono)'
+                    }}>
+                    {group.items.length}
+                  </span>
+                </div>
+
+                <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
+                  {group.items.map(item => (
+                    <article
+                      key={item.id || item.slug}
+                      className='group flex flex-col h-full rounded-2xl border p-5 transition-all duration-200 heo-hover-accent-border'
+                      style={{
+                        background: 'var(--heo-surface-solid)',
+                        borderColor: 'var(--heo-border)',
+                        color: 'var(--heo-ink)',
+                        boxShadow: 'var(--heo-shadow-xs)'
+                      }}>
+                      <SmartLink
+                        href={`/resources/${encodeURIComponent(item.slug)}`}
+                        className='flex-1 block min-w-0'>
+                        <h3
+                          className='text-base sm:text-lg font-bold leading-snug heo-group-hover-accent-text transition-colors'
+                          style={{ color: 'var(--heo-ink)' }}>
+                          {item.name}
+                        </h3>
+                        {item.summary && (
+                          <p
+                            className='mt-2 text-sm leading-relaxed line-clamp-2'
+                            style={{ color: 'var(--heo-ink-muted)' }}>
+                            {item.summary}
+                          </p>
+                        )}
+                      </SmartLink>
+
+                      <div
+                        className='mt-4 pt-3 border-t border-dashed flex items-center justify-between gap-2'
+                        style={{ borderColor: 'var(--heo-border)' }}>
+                        <SmartLink
+                          href={`/resources/${encodeURIComponent(item.slug)}`}
+                          className='text-xs font-medium hover:underline'
+                          style={{ color: 'var(--heo-ink-secondary)' }}>
+                          查看详解 →
+                        </SmartLink>
+                        {item.url && (
+                          <a
+                            href={item.url}
+                            target='_blank'
+                            rel='noopener noreferrer'
+                            className='inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold border transition-all duration-150 heo-hover-accent-bg shrink-0'
+                            style={{
+                              background: 'var(--heo-accent-soft)',
+                              borderColor: 'var(--heo-accent-border)',
+                              color: 'var(--heo-accent-text)'
+                            }}>
+                            直达 ↗
+                          </a>
+                        )}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  )
+}
+
+/**
+ * 资源详解页
+ * @param {*} props
+ * @returns
+ */
+const LayoutResourceDetail = props => {
+  const { resource } = props
+
+  return (
+    <>
+      <SEO {...props} />
+      <div className='px-5 md:px-0'>
+        <article className='heo-article-sheet rounded-2xl p-6 sm:p-10 my-4 border max-w-[720px] mx-auto w-full'>
+          <div className='flex flex-wrap items-center justify-between gap-3 mb-6'>
+            <SmartLink
+              href='/resources'
+              className='text-sm font-medium hover:underline transition-opacity'
+              style={{ color: 'var(--heo-ink-secondary)' }}>
+              ← 返回资源导航
+            </SmartLink>
+            {resource?.category && (
+              <span
+                className='text-xs font-semibold px-3 py-1 rounded-full border'
+                style={{
+                  background: 'var(--heo-accent-soft)',
+                  borderColor: 'var(--heo-accent-border)',
+                  color: 'var(--heo-accent-text)'
+                }}>
+                {resource.category}
+              </span>
+            )}
+          </div>
+
+          <header>
+            <h1
+              className='heo-serif text-2xl sm:text-3xl font-bold leading-snug'
+              style={{ color: 'var(--heo-ink)' }}>
+              {resource?.name}
+            </h1>
+            {resource?.summary && (
+              <p
+                className='mt-3 text-[15px] leading-relaxed'
+                style={{ color: 'var(--heo-ink-muted)' }}>
+                {resource.summary}
+              </p>
+            )}
+            {resource?.url && (
+              <a
+                href={resource.url}
+                target='_blank'
+                rel='noopener noreferrer'
+                className='heo-accent-btn inline-flex items-center gap-1.5 mt-5 px-5 py-2.5 rounded-full text-sm font-semibold shadow-sm transition-all duration-150'>
+                直达官网 ↗
+              </a>
+            )}
+          </header>
+
+          <hr
+            className='my-7 border-dashed'
+            style={{ borderColor: 'var(--heo-border)' }}
+          />
+
+          <ResourceBlocks blocks={resource?.blocks || []} />
+        </article>
+      </div>
+    </>
+  )
+}
+
 export {
   Layout404,
   LayoutArchive,
@@ -768,6 +1019,8 @@ export {
   LayoutCategoryIndex,
   LayoutIndex,
   LayoutPostList,
+  LayoutResourceDetail,
+  LayoutResourcesIndex,
   LayoutSearch,
   LayoutSlug,
   LayoutTagIndex,

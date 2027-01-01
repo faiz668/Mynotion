@@ -27,3 +27,5 @@ jobs:
             NEXT_PUBLIC_LINK=https://way.one2agi.com
             NEXT_PUBLIC_SITE_ROLE=content
             NEXT_PUBLIC_CONTENT_SITE_URL=https://way.one2agi.com
+            NEXT_PUBLIC_TITLE=碳基玩家指北 - AI时代个体成长与生产力工具指南
+            NEXT_PUBLIC_DESCRIPTION=碳基玩家指北：专为 AI时代个体打造的探索基地。提供前沿AI赋能新范式思维、前沿 AI工具栈教学、自动化工作流与实战商业化攻略，助你打破认知与效率瓶颈，做AI 时代的碳基玩家

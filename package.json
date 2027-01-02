@@ -74,7 +74,7 @@
     "postinstall": "patch-package"
   },
   "dependencies": {
-    "@edgeone/pages-blob": "^0.0.14",
+    "@edgeone/pages-blob": "^0.0.21",
     "@headlessui/react": "^1.7.19",
     "@next/bundle-analyzer": "^15.5.27",
     "@notionhq/client": "^2.2.15",

@@ -1004,11 +1004,31 @@ const LayoutResourcesIndex = props => {
                           <SmartLink
                             href={`/resources/${encodeURIComponent(item.slug)}`}
                             className='flex-1 block min-w-0'>
-                            <h3
-                              className='text-base sm:text-lg font-bold leading-snug heo-group-hover-accent-text transition-colors'
-                              style={{ color: 'var(--heo-ink)' }}>
-                              {item.name}
-                            </h3>
+                            <div className='flex items-center gap-3'>
+                              {item.iconUrl && (
+                                <span
+                                  className='shrink-0 w-10 h-10 rounded-xl border flex items-center justify-center overflow-hidden'
+                                  style={{
+                                    background: 'var(--heo-surface-soft)',
+                                    borderColor: 'var(--heo-border)'
+                                  }}>
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={item.iconUrl}
+                                    alt={`${item.name} 图标`}
+                                    width={24}
+                                    height={24}
+                                    loading='lazy'
+                                    className='w-6 h-6 object-contain'
+                                  />
+                                </span>
+                              )}
+                              <h3
+                                className='text-base sm:text-lg font-bold leading-snug heo-group-hover-accent-text transition-colors min-w-0'
+                                style={{ color: 'var(--heo-ink)' }}>
+                                {item.name}
+                              </h3>
+                            </div>
                             {item.summary && (
                               <p
                                 className='mt-2 text-sm leading-relaxed line-clamp-2'

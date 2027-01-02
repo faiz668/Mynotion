@@ -15,13 +15,19 @@ describe('lib/notion-resources', () => {
       '开源项目',
       '生产力利器',
       '技能与提示词',
-      '聚合站点'
+      '聚合站点',
+      'AI 应用',
+      '权威报告'
     ])
     expect(RESOURCE_SCENES).toEqual([
       '模型测评',
       '编程开发',
       '知识管理',
-      '模型与社区'
+      '模型与社区',
+      'AI 对话',
+      'AI 搜索',
+      'API 聚合',
+      '报告导读'
     ])
   })
 
@@ -67,6 +73,7 @@ describe('lib/notion-resources', () => {
       category: '开源项目',
       scenes: ['编程开发', '模型测评'],
       url: '',
+      iconUrl: '',
       summary: 'desc',
       status: 'Published',
       order: 3,
@@ -171,6 +178,7 @@ describe('lib/notion-resources', () => {
       category: '生产力利器',
       scenes: [],
       url: 'https://www.notion.so',
+      iconUrl: 'https://cdn.simpleicons.org/notion',
       summary: 'Docs',
       status: 'Published',
       order: 1,

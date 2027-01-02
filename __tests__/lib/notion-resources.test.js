@@ -5,6 +5,7 @@ import {
   normalizeDatabaseId,
   mapResourcePage,
   resolveIconUrl,
+  resolvePageCover,
   getPublishedResources,
   getResourceBySlug
 } from '@/lib/notion-resources'
@@ -49,6 +50,35 @@ describe('lib/notion-resources', () => {
     )
   })
 
+  it('resolves safe external and file Notion page covers and rejects unsafe or missing covers', () => {
+    expect(
+      resolvePageCover({
+        cover: {
+          type: 'external',
+          external: { url: ' https://cdn.example.com/report-cover.jpg ' }
+        }
+      })
+    ).toBe('https://cdn.example.com/report-cover.jpg')
+    expect(
+      resolvePageCover({
+        cover: {
+          type: 'file',
+          file: { url: 'https://prod-files-secure.s3.amazonaws.com/cover.png' }
+        }
+      })
+    ).toBe('https://prod-files-secure.s3.amazonaws.com/cover.png')
+    expect(
+      resolvePageCover({
+        cover: {
+          type: 'external',
+          external: { url: 'javascript:alert(1)' }
+        }
+      })
+    ).toBe('')
+    expect(resolvePageCover({})).toBe('')
+    expect(resolvePageCover(null)).toBe('')
+  })
+
   it('normalizes 32-char Notion database IDs into dashed UUID format', () => {
     expect(normalizeDatabaseId('4484f4cfc8e281a4a388c05cd695783d')).toBe(
       '4484f4cf-c8e2-81a4-a388-c05cd695783d'
@@ -84,6 +114,7 @@ describe('lib/notion-resources', () => {
       scenes: ['编程开发', '模型测评'],
       url: '',
       iconUrl: '',
+      coverUrl: '',
       summary: 'desc',
       status: 'Published',
       order: 3,
@@ -189,6 +220,7 @@ describe('lib/notion-resources', () => {
       scenes: [],
       url: 'https://www.notion.so',
       iconUrl: 'https://cdn.simpleicons.org/notion',
+      coverUrl: '',
       summary: 'Docs',
       status: 'Published',
       order: 1,

@@ -156,4 +156,150 @@ describe('heo LayoutResourcesIndex', () => {
     expect(plate).toHaveTextContent('B')
     expect(container.querySelector('img.heo-resource-icon-img')).not.toBeInTheDocument()
   })
+
+  it('renders landscape report cover inside .heo-report-cover-stage without duplicate inline icon row', () => {
+    const resourceData = {
+      configured: true,
+      items: [
+        {
+          id: 'rep-1',
+          name: 'Stanford AI Index 2026',
+          slug: 'ai-index-2026',
+          category: '权威报告',
+          scenes: ['报告导读'],
+          url: 'https://hai.stanford.edu/ai-index',
+          iconUrl: 'https://www.google.com/s2/favicons?domain=hai.stanford.edu&sz=128',
+          coverUrl: 'https://hai.stanford.edu/cover.jpg',
+          summary: 'Annual AI trends report'
+        }
+      ]
+    }
+
+    const { container } = render(
+      <LayoutResourcesIndex resourceData={resourceData} />
+    )
+
+    const stage = container.querySelector('.heo-report-cover-stage')
+    expect(stage).toBeInTheDocument()
+
+    const coverImg = screen.getByAltText('Stanford AI Index 2026 封面')
+    expect(coverImg).toHaveClass('w-full', 'h-full', 'object-cover', 'object-center')
+    expect(container.querySelector('.heo-report-booklet-frame')).not.toBeInTheDocument()
+    expect(screen.queryByAltText('Stanford AI Index 2026 图标')).not.toBeInTheDocument()
+
+    const heading = screen.getByRole('heading', {
+      level: 3,
+      name: 'Stanford AI Index 2026'
+    })
+    expect(heading).toBeInTheDocument()
+    expect(heading.parentElement).not.toHaveClass('min-h-10')
+  })
+
+  it('applies .heo-report-booklet-frame and object-contain on portrait cover load without remounting img', () => {
+    const resourceData = {
+      configured: true,
+      items: [
+        {
+          id: 'rep-2',
+          name: 'CAICT 智能体治理白皮书',
+          slug: 'caict-agent-governance-2026',
+          category: '权威报告',
+          scenes: ['报告导读'],
+          url: 'https://www.caict.ac.cn',
+          iconUrl: '',
+          coverUrl: '/images/reports/caict-agent-governance-2026.jpg',
+          summary: 'Portrait PDF cover'
+        }
+      ]
+    }
+
+    const { container } = render(
+      <LayoutResourcesIndex resourceData={resourceData} />
+    )
+
+    const coverImg = screen.getByAltText('CAICT 智能体治理白皮书 封面')
+    Object.defineProperty(coverImg, 'naturalWidth', { configurable: true, value: 800 })
+    Object.defineProperty(coverImg, 'naturalHeight', { configurable: true, value: 1130 })
+    fireEvent.load(coverImg)
+
+    const sameImg = screen.getByAltText('CAICT 智能体治理白皮书 封面')
+    expect(sameImg).toBe(coverImg)
+    expect(container.querySelector('.heo-report-booklet-frame')).toBeInTheDocument()
+    expect(sameImg).toHaveClass('h-full', 'w-auto', 'max-w-full', 'object-contain', 'block')
+    expect(sameImg).not.toHaveClass('object-cover')
+  })
+
+  it('renders neutral placeholder stage with ResourceCardIcon and 暂无官方封面 when coverUrl is missing or errors', () => {
+    const resourceData = {
+      configured: true,
+      items: [
+        {
+          id: 'rep-3',
+          name: 'WEF Future of Jobs',
+          slug: 'wef-future-of-jobs',
+          category: '权威报告',
+          scenes: ['报告导读'],
+          url: 'https://www.weforum.org',
+          iconUrl: 'https://www.google.com/s2/favicons?domain=weforum.org&sz=128',
+          coverUrl: '',
+          summary: 'Missing cover placeholder'
+        },
+        {
+          id: 'rep-4',
+          name: 'McKinsey State of AI',
+          slug: 'mckinsey-state-of-ai',
+          category: '权威报告',
+          scenes: ['报告导读'],
+          url: 'https://www.mckinsey.com',
+          iconUrl: 'https://www.google.com/s2/favicons?domain=mckinsey.com&sz=128',
+          coverUrl: 'https://www.mckinsey.com/broken-cover.jpg',
+          summary: 'Error cover placeholder'
+        }
+      ]
+    }
+
+    const { container } = render(
+      <LayoutResourcesIndex resourceData={resourceData} />
+    )
+
+    expect(container.querySelectorAll('.heo-report-cover-stage')).toHaveLength(2)
+    expect(screen.getByText('暂无官方封面')).toBeInTheDocument()
+    expect(screen.getByAltText('WEF Future of Jobs 图标')).toBeInTheDocument()
+
+    const brokenCoverImg = screen.getByAltText('McKinsey State of AI 封面')
+    fireEvent.error(brokenCoverImg)
+
+    expect(screen.queryByAltText('McKinsey State of AI 封面')).not.toBeInTheDocument()
+    expect(screen.getAllByText('暂无官方封面')).toHaveLength(2)
+    expect(screen.getByAltText('McKinsey State of AI 图标')).toBeInTheDocument()
+  })
+
+  it('keeps compact ResourceCardIcon + items-start header without .heo-report-cover-stage for regular tool cards', () => {
+    const resourceData = {
+      configured: true,
+      items: [
+        {
+          id: 'tool-1',
+          name: 'Cursor',
+          slug: 'cursor',
+          category: '生产力利器',
+          scenes: ['编程开发'],
+          url: 'https://cursor.com',
+          iconUrl: 'https://www.google.com/s2/favicons?domain=cursor.com&sz=128',
+          coverUrl: '',
+          summary: 'AI code editor'
+        }
+      ]
+    }
+
+    const { container } = render(
+      <LayoutResourcesIndex resourceData={resourceData} />
+    )
+
+    expect(container.querySelector('.heo-report-cover-stage')).not.toBeInTheDocument()
+    expect(container.querySelector('.heo-resource-icon-plate')).toBeInTheDocument()
+    const heading = screen.getByRole('heading', { level: 3, name: 'Cursor' })
+    expect(heading.parentElement).toHaveClass('min-h-10', 'flex', 'items-center')
+    expect(heading.parentElement.parentElement).toHaveClass('flex', 'items-start')
+  })
 })

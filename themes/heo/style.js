@@ -312,6 +312,20 @@ const Style = () => {
       #theme-heo .heo-resource-icon-img {
         mix-blend-mode: multiply;
       }
+      #theme-heo .heo-report-cover-stage {
+        background: var(--heo-surface-subtle);
+        border-color: var(--heo-border);
+      }
+      #theme-heo .heo-report-booklet-frame {
+        background: #ffffff;
+        border: 1px solid rgba(34, 28, 18, 0.12);
+        box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.28);
+      }
+      html.dark #theme-heo .heo-report-booklet-frame,
+      html[data-theme='dark'] #theme-heo .heo-report-booklet-frame {
+        border-color: rgba(255, 255, 255, 0.14);
+        box-shadow: 0 8px 22px -6px rgba(0, 0, 0, 0.58);
+      }
       #theme-heo #notion-article h1,
       #theme-heo #notion-article h2,
       #theme-heo #notion-article h3 {

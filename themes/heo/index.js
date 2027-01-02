@@ -24,7 +24,7 @@ import { isBrowser } from '@/lib/utils'
 import { Transition } from '@headlessui/react'
 import SmartLink from '@/components/SmartLink'
 import { useRouter } from 'next/router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import BlogPostArchive from './components/BlogPostArchive'
 import BlogPostListPage from './components/BlogPostListPage'
 import BlogPostListScroll from './components/BlogPostListScroll'
@@ -804,6 +804,67 @@ const ResourceCardIcon = ({ iconUrl, name }) => {
   )
 }
 
+const ReportCardCover = ({ coverUrl, iconUrl, name }) => {
+  const [failed, setFailed] = useState(false)
+  const [isPortrait, setIsPortrait] = useState(false)
+  const imgRef = useRef(null)
+
+  useEffect(() => {
+    setFailed(false)
+    const img = imgRef.current
+    if (img?.complete && img.naturalWidth && img.naturalHeight) {
+      setIsPortrait(img.naturalHeight > img.naturalWidth * 1.05)
+    } else {
+      setIsPortrait(false)
+    }
+  }, [coverUrl])
+
+  const showCover = Boolean(coverUrl) && !failed
+
+  return (
+    <div className='heo-report-cover-stage relative w-full aspect-[16/10] rounded-xl border overflow-hidden mb-3.5 flex items-center justify-center'>
+      {showCover ? (
+        <div
+          className={
+            isPortrait
+              ? 'heo-report-booklet-frame h-[88%] w-auto rounded-[4px] overflow-hidden'
+              : 'w-full h-full'
+          }>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            ref={imgRef}
+            src={coverUrl}
+            alt={`${name} 封面`}
+            loading='lazy'
+            decoding='async'
+            onError={() => setFailed(true)}
+            onLoad={e => {
+              const img = e.currentTarget
+              if (img.naturalWidth && img.naturalHeight) {
+                setIsPortrait(img.naturalHeight > img.naturalWidth * 1.05)
+              }
+            }}
+            className={
+              isPortrait
+                ? 'h-full w-auto max-w-full object-contain block'
+                : 'w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]'
+            }
+          />
+        </div>
+      ) : (
+        <div className='flex flex-col items-center justify-center gap-2 px-4 text-center'>
+          <ResourceCardIcon iconUrl={iconUrl} name={name} />
+          <span
+            className='text-[11px] tracking-wide'
+            style={{ color: 'var(--heo-ink-muted)' }}>
+            暂无官方封面
+          </span>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /**
  * 资源导航首页
  * @param {*} props
@@ -1027,32 +1088,50 @@ const LayoutResourcesIndex = props => {
                     </div>
 
                     <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'>
-                      {group.items.map(item => (
-                        <article
-                          key={item.id || item.slug}
-                          className='group flex flex-col h-full rounded-2xl border p-5 transition-all duration-200 heo-hover-accent-border'
-                          style={{
-                            background: 'var(--heo-surface-solid)',
-                            borderColor: 'var(--heo-border)',
-                            color: 'var(--heo-ink)',
-                            boxShadow: 'var(--heo-shadow-xs)'
-                          }}>
-                          <SmartLink
-                            href={`/resources/${encodeURIComponent(item.slug)}`}
-                            className='flex-1 block min-w-0'>
-                            <div className='flex items-start gap-3'>
-                              <ResourceCardIcon
-                                iconUrl={item.iconUrl}
-                                name={item.name}
-                              />
-                              <div className='min-w-0 flex-1 min-h-10 flex items-center'>
-                                <h3
-                                  className='text-base sm:text-lg font-bold leading-snug heo-group-hover-accent-text transition-colors min-w-0'
-                                  style={{ color: 'var(--heo-ink)' }}>
-                                  {item.name}
-                                </h3>
-                              </div>
-                            </div>
+                      {group.items.map(item => {
+                        const isReportCard =
+                          item.category === '权威报告' || Boolean(item.coverUrl)
+                        return (
+                          <article
+                            key={item.id || item.slug}
+                            className='group flex flex-col h-full rounded-2xl border p-5 transition-all duration-200 heo-hover-accent-border'
+                            style={{
+                              background: 'var(--heo-surface-solid)',
+                              borderColor: 'var(--heo-border)',
+                              color: 'var(--heo-ink)',
+                              boxShadow: 'var(--heo-shadow-xs)'
+                            }}>
+                            <SmartLink
+                              href={`/resources/${encodeURIComponent(item.slug)}`}
+                              className='flex-1 block min-w-0'>
+                              {isReportCard ? (
+                                <>
+                                  <ReportCardCover
+                                    coverUrl={item.coverUrl}
+                                    iconUrl={item.iconUrl}
+                                    name={item.name}
+                                  />
+                                  <h3
+                                    className='text-base sm:text-lg font-bold leading-snug heo-group-hover-accent-text transition-colors min-w-0'
+                                    style={{ color: 'var(--heo-ink)' }}>
+                                    {item.name}
+                                  </h3>
+                                </>
+                              ) : (
+                                <div className='flex items-start gap-3'>
+                                  <ResourceCardIcon
+                                    iconUrl={item.iconUrl}
+                                    name={item.name}
+                                  />
+                                  <div className='min-w-0 flex-1 min-h-10 flex items-center'>
+                                    <h3
+                                      className='text-base sm:text-lg font-bold leading-snug heo-group-hover-accent-text transition-colors min-w-0'
+                                      style={{ color: 'var(--heo-ink)' }}>
+                                      {item.name}
+                                    </h3>
+                                  </div>
+                                </div>
+                              )}
                             {item.summary && (
                               <p
                                 className='mt-2 text-sm leading-relaxed line-clamp-2'
@@ -1104,7 +1183,8 @@ const LayoutResourcesIndex = props => {
                             )}
                           </div>
                         </article>
-                      ))}
+                        )
+                      })}
                     </div>
                   </section>
                 ))}

@@ -13,6 +13,9 @@ description: Use when deploying or updating one2agi.com (app) / way.one2agi.com 
 2. **Notion 加速通道安全**：Notion API 默认通过专用 Cloudflare Worker 代理直连。Worker 通信密钥防泄密（严禁提交 Git / 日志打印）；若通道抖动，系统会自动触发 60 秒熔断并降级为直连。
 3. **运维与部署分支隔离**：严禁为了单纯修改运行时参数/环境变量而触发全量构建部署。
 
+## GHCR 拉取加速（2027-01-02 实测）
+VPS 直连 ghcr.io 拉取极慢且断连；南大镜像 ghcr.nju.edu.cn 连通快但拉层 EOF 失败。可用加速：`docker pull ghcr.dockerproxy.net/faiz668/mynotion-way:latest`（约 2 分钟，含部分层缓存），失败回退直连。build-way.yml 部署步已按此顺序。注意：停拉取要清 VPS 上残留的 docker pull 进程，多个并发会互抢带宽。
+
 ## 核心工作流
 
 ### 一键部署（仅业务代码/前端组件/新依赖变更时）

@@ -253,3 +253,9 @@ New or significantly modified themes must pass `pnpm perf:audit:themes` before m
 5. HTTP 200 + 错误 status = 看起来正常，实际是 bug。
 6. "看起来对"≠"对"。审查 PR 时必须查文档，不能凭直觉。
 7. 内部自洽 ≠ 外部正确。N 个测试彼此一致 = 它们有共同的错误，不是它们都对。
+
+## Skill 使用与安装审核规矩（2027-01-02 Ti 定，长期有效）
+
+- 接到任务**优先使用已有 Skill**。
+- 没有合适 Skill 时，使用 `find-skills`（`~/workspace/custom-skills/find-skills/SKILL.md`）查找候选方案与配置方式。
+- **硬性审核门禁**：需要查找或配置什么 Skill，**必须先通过傻妞或 Ti 审核**；审核通过才能安装和使用，严禁自行安装未审核的 Skill。

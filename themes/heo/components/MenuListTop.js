@@ -73,6 +73,24 @@ export const MenuListTop = props => {
   // 严格移除顶部「归档」入口
   links = stripArchiveRecursive(links)
 
+  // 顶栏「报告」入口：直达资源页权威报告筛选（数据仍在资源库一份）
+  const reportLink = {
+    id: 'report-nav',
+    icon: 'fa-solid fa-file-lines',
+    name: '权威报告',
+    href: '/resources?kind=权威报告',
+    show: true
+  }
+  if (Array.isArray(links) && !links.some(l => l && l.name === '权威报告')) {
+    const resIdx = links.findIndex(
+      l => l && String(l.href || '').startsWith('/resources')
+    )
+    links =
+      resIdx >= 0
+        ? [...links.slice(0, resIdx + 1), reportLink, ...links.slice(resIdx + 1)]
+        : [...links, reportLink]
+  }
+
   if (!links || links.length === 0) {
     return null
   }

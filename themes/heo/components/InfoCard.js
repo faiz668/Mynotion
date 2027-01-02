@@ -1,11 +1,7 @@
-import { ArrowRightCircle } from '@/components/HeroIcons'
 import LazyImage from '@/components/LazyImage'
 import { siteConfig } from '@/lib/config'
 import SmartLink from '@/components/SmartLink'
-import { useRouter } from 'next/router'
-import { useState } from 'react'
 import CONFIG from '../config'
-import Announcement from './Announcement'
 import Card from './Card'
 
 export function normalizeInfoCardGreetings(value) {
@@ -38,118 +34,134 @@ export function normalizeInfoCardGreetings(value) {
   return [trimmed]
 }
 
+function isImageUrl(src) {
+  if (!src || typeof src !== 'string') return false
+  const trimmed = src.trim()
+  return (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('data:image/') ||
+    trimmed.startsWith('/')
+  )
+}
+
+export function BrandAvatar({ icon, size = 28, alt = '', isSlugPage = false, className = '' }) {
+  if (isImageUrl(icon)) {
+    return (
+      <LazyImage
+        src={icon}
+        className={`rounded-full object-cover ${className}`}
+        width={isSlugPage ? 100 : size}
+        height={isSlugPage ? 100 : size}
+        alt={alt}
+      />
+    )
+  }
+  const glyph = (typeof icon === 'string' && icon.trim()) || '✍️'
+  return (
+    <span
+      role='img'
+      aria-label={alt || 'site icon'}
+      className='rounded-full flex items-center justify-center border shrink-0 select-none'
+      style={{
+        width: isSlugPage ? 72 : size,
+        height: isSlugPage ? 72 : size,
+        fontSize: isSlugPage ? 32 : Math.max(14, Math.round(size * 0.52)),
+        background: 'rgba(255, 255, 255, 0.08)',
+        borderColor: 'rgba(218, 181, 90, 0.28)'
+      }}>
+      {glyph}
+    </span>
+  )
+}
+
 /**
- * 社交信息卡
+ * 移动端 / 窄屏紧凑版品牌条（<lg 显示）
+ */
+export function MobileBrandBar() {
+  const url3 = siteConfig('HEO_INFO_CARD_URL3', 'https://www.one2agi.com', CONFIG)
+  return (
+    <div
+      className='rounded-xl px-4 py-3 border flex items-center justify-between gap-3 mb-3'
+      style={{
+        background: 'var(--heo-infocard-bg)',
+        borderColor: 'rgba(218, 181, 90, 0.24)',
+        boxShadow: 'var(--heo-shadow-xs)',
+        color: '#efede8'
+      }}>
+      <div className='min-w-0'>
+        <div
+          className='heo-sans text-sm font-bold tracking-tight truncate'
+          style={{ color: '#efede8' }}>
+          知行OS
+        </div>
+        <div
+          className='text-[11px] tracking-wide truncate mt-0.5'
+          style={{ color: '#c5c3bd' }}>
+          AI 时代人生操作系统
+        </div>
+      </div>
+      {url3 && (
+        <SmartLink
+          href={url3}
+          target='_blank'
+          rel='noopener noreferrer'
+          style={{
+            background: 'rgba(218, 181, 90, 0.14)',
+            borderColor: 'rgba(218, 181, 90, 0.42)',
+            color: '#f0d78c'
+          }}
+          className='inline-flex items-center justify-center border px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity'>
+          进入官网 ↗
+        </SmartLink>
+      )}
+    </div>
+  )
+}
+
+/**
+ * 极简品牌信息卡
  * @param {*} props
  * @returns
  */
 export function InfoCard(props) {
-  const { siteInfo, notice } = props
-  const router = useRouter()
-  // 在文章详情页特殊处理
-  const isSlugPage = router.pathname.indexOf('/[prefix]') === 0
-  const url1 = siteConfig('HEO_INFO_CARD_URL1', null, CONFIG)
-  const icon1 = siteConfig('HEO_INFO_CARD_ICON1', null, CONFIG)
-  const url2 = siteConfig('HEO_INFO_CARD_URL2', null, CONFIG)
-  const icon2 = siteConfig('HEO_INFO_CARD_ICON2', null, CONFIG)
+  const { className = '' } = props
+  const url3 = siteConfig('HEO_INFO_CARD_URL3', 'https://www.one2agi.com', CONFIG)
   return (
-    <Card className='wow fadeInUp bg-[#4f65f0] dark:bg-yellow-600 text-white flex flex-col w-72 overflow-hidden relative'>
-      {/* 信息卡牌第一行 */}
-      <div className='flex justify-between'>
-        {/* 问候语 */}
-        <GreetingsWords />
-        {/* 头像 */}
-        <div
-          className={`${isSlugPage ? 'absolute right-0 -mt-8 -mr-6 hover:opacity-0 hover:scale-150 blur' : 'cursor-pointer'} justify-center items-center flex dark:text-gray-100 transform transitaion-all duration-200`}>
-          <LazyImage
-            src={siteInfo?.icon}
-            className='rounded-full'
-            width={isSlugPage ? 100 : 28}
-            height={isSlugPage ? 100 : 28}
-            alt={siteConfig('AUTHOR')}
-          />
+    <Card
+      className={`text-white flex flex-col w-full overflow-hidden relative border ${className}`}
+      style={{
+        background: 'var(--heo-infocard-bg)',
+        borderColor: 'rgba(218, 181, 90, 0.22)',
+        boxShadow: 'var(--heo-shadow-sm)',
+        color: '#f5f0e6'
+      }}>
+      <h2
+        className='heo-sans text-2xl font-bold tracking-tight'
+        style={{ color: '#efede8' }}>
+        知行OS
+      </h2>
+      <p
+        className='mt-2 text-xs tracking-wide leading-relaxed'
+        style={{ color: '#c5c3bd' }}>
+        AI 时代人生操作系统
+      </p>
+      {url3 && (
+        <div className='mt-5 flex'>
+          <SmartLink
+            href={url3}
+            target='_blank'
+            rel='noopener noreferrer'
+            style={{
+              background: 'rgba(218, 181, 90, 0.14)',
+              borderColor: 'rgba(218, 181, 90, 0.42)',
+              color: '#f0d78c'
+            }}
+            className='inline-flex items-center justify-center rounded-full border px-4 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-opacity duration-200 hover:opacity-85'>
+            进入官网 ↗
+          </SmartLink>
         </div>
-      </div>
-
-      <h2 className='text-3xl font-extrabold mt-3'>{siteConfig('AUTHOR')}</h2>
-
-      {/* 公告栏 */}
-      <Announcement post={notice} style={{ color: 'white !important' }} />
-
-      <div className='flex justify-between'>
-        <div className='flex space-x-3  hover:text-black dark:hover:text-white'>
-          {/* 两个社交按钮 */}
-          {url1 && (
-            <div className='w-10 text-center bg-indigo-400 p-2 rounded-full  transition-colors duration-200 dark:bg-yellow-500 dark:hover:bg-black hover:bg-white'>
-              <SmartLink href={url1}>
-                <i className={icon1} />
-              </SmartLink>
-            </div>
-          )}
-          {url2 && (
-            <div className='bg-indigo-400 p-2 rounded-full w-10 items-center flex justify-center transition-colors duration-200 dark:bg-yellow-500 dark:hover:bg-black hover:bg-white'>
-              <SmartLink href={url2}>
-                <i className={icon2} />
-              </SmartLink>
-            </div>
-          )}
-        </div>
-        {/* 第三个按钮 */}
-        <MoreButton />
-      </div>
+      )}
     </Card>
-  )
-}
-
-/**
- * 了解更多按鈕
- * @returns
- */
-function MoreButton() {
-  const url3 = siteConfig('HEO_INFO_CARD_URL3', null, CONFIG)
-  const text3 = siteConfig('HEO_INFO_CARD_TEXT3', null, CONFIG)
-  if (!url3) {
-    return <></>
-  }
-  return (
-    <SmartLink href={url3}>
-      <div
-        className={
-          'group bg-indigo-400 dark:bg-yellow-500 hover:bg-white dark:hover:bg-black hover:text-black dark:hover:text-white flex items-center transition-colors duration-200 py-2 px-3 rounded-full space-x-1'
-        }>
-        <ArrowRightCircle
-          className={
-            'group-hover:stroke-black dark:group-hover:stroke-white w-6 h-6 transition-all duration-100'
-          }
-        />
-        <div className='font-bold'>{text3}</div>
-      </div>
-    </SmartLink>
-  )
-}
-
-/**
- * 欢迎语
- */
-function GreetingsWords() {
-  const greetings = normalizeInfoCardGreetings(
-    siteConfig('HEO_INFOCARD_GREETINGS', null, CONFIG)
-  )
-  const [greeting, setGreeting] = useState(greetings[0])
-  if (greetings.length === 0) {
-    return null
-  }
-  // 每次点击，随机获取greetings中的一个
-  const handleChangeGreeting = () => {
-    const randomIndex = Math.floor(Math.random() * greetings.length)
-    setGreeting(greetings[randomIndex])
-  }
-
-  return (
-    <div
-      onClick={handleChangeGreeting}
-      className=' select-none cursor-pointer py-1 px-2 bg-indigo-400 hover:bg-indigo-50  hover:text-indigo-950 dark:bg-yellow-500 dark:hover:text-white dark:hover:bg-black text-sm rounded-lg  duration-200 transition-colors'>
-      {greeting}
-    </div>
   )
 }

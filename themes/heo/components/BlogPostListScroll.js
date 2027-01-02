@@ -24,6 +24,10 @@ const BlogPostListScroll = ({
   const POSTS_PER_PAGE = siteConfig('POSTS_PER_PAGE', null, NOTION_CONFIG)
   const postsToShow = getListByPage(posts, page, POSTS_PER_PAGE)
 
+  useEffect(() => {
+    updatePage(1)
+  }, [posts])
+
   let hasMore = false
   if (posts) {
     const totalCount = posts.length
@@ -69,9 +73,10 @@ const BlogPostListScroll = ({
         <div
           className={`${POST_TWO_COLS && '2xl:grid 2xl:grid-cols-2'} grid-cols-1 gap-5`}>
           {' '}
-          {postsToShow.map(post => (
+          {postsToShow.map((post, index) => (
             <BlogPostCard
-              key={post.id}
+              index={index}
+              key={post.id || post.slug || index}
               post={post}
               showSummary={showSummary}
               siteInfo={siteInfo}

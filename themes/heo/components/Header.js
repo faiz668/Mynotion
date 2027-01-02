@@ -19,7 +19,6 @@ import SlideOver from './SlideOver'
  */
 const Header = props => {
   const [fixedNav, setFixedNav] = useState(false)
-  const [textWhite, setTextWhite] = useState(false)
   const [navBgWhite, setBgWhite] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
   // 是否存在文章页背景图（仅客户端检测）
@@ -42,21 +41,12 @@ const Header = props => {
     () =>
       throttle(() => {
         const scrollS = window.scrollY
-        // 导航栏设置 白色背景
         if (scrollS <= 1) {
-          setFixedNav(false)
+          setFixedNav(!!postBgRef.current)
           setBgWhite(false)
-          setTextWhite(false)
-
-          // 文章详情页特殊处理
-          if (postBgRef.current) {
-            setFixedNav(true)
-            setTextWhite(true)
-          }
         } else {
           // 向下滚动后的导航样式
           setFixedNav(true)
-          setTextWhite(false)
           setBgWhite(true)
         }
       }, 100),
@@ -155,10 +145,14 @@ const Header = props => {
       {/* 顶部导航菜单栏 */}
       <nav
         id='nav'
-        className={`z-20 h-16 top-0 w-full duration-300 transition-all
-            ${fixedNav ? 'fixed' : 'relative bg-transparent'} 
-            ${textWhite ? 'text-white ' : 'text-black dark:text-white'}  
-            ${navBgWhite ? 'bg-white dark:bg-[#18171d] shadow' : 'bg-transparent'}`}>
+        className={`z-20 h-16 top-0 w-full duration-300 transition-all backdrop-blur-md
+            ${fixedNav ? 'fixed' : 'relative'}
+            ${navBgWhite ? 'shadow-sm' : ''}`}
+        style={{
+          background: 'var(--heo-header-bg)',
+          borderBottom: '1px solid var(--heo-border)',
+          color: 'var(--heo-ink)'
+        }}>
         <div className='flex h-full mx-auto justify-between items-center max-w-[86rem] px-6'>
           {/* 左侧logo */}
           <Logo {...props} />
@@ -166,18 +160,22 @@ const Header = props => {
           {/* 中间菜单 */}
           <div
             id='nav-bar-swipe'
-            className={`hidden lg:flex flex-grow flex-col items-center justify-center h-full relative w-full`}>
+            className={`hidden lg:flex flex-grow flex-col items-center justify-center h-full relative w-full min-w-0 px-4`}>
             <div
-              className={`absolute transition-all duration-700 ${activeIndex === 0 ? 'opacity-100 mt-0' : '-mt-20 opacity-0 invisible'}`}>
+              className={`absolute transition-[opacity,margin,transform] duration-300 ${!props?.post?.title || activeIndex === 0 ? 'opacity-100 mt-0' : '-mt-20 opacity-0 invisible'}`}>
               <MenuListTop {...props} />
             </div>
-            <div
-              className={`absolute transition-all duration-700 ${activeIndex === 1 ? 'opacity-100 mb-0' : '-mb-20 opacity-0 invisible'}`}>
-              <h1 className='font-bold text-center text-light-400 dark:text-gray-400'>
-                {siteConfig('AUTHOR') || siteConfig('TITLE')}{' '}
-                {siteConfig('BIO') && <>|</>} {siteConfig('BIO')}
-              </h1>
-            </div>
+            {props?.post?.title && (
+              <div
+                className={`absolute max-w-md px-3 transition-[opacity,margin,transform] duration-300 ${activeIndex === 1 ? 'opacity-100 mb-0' : '-mb-20 opacity-0 invisible'}`}>
+                <div
+                  className='font-semibold text-sm text-center truncate'
+                  style={{ color: 'var(--heo-ink-secondary)' }}
+                  title={props.post.title}>
+                  {props.post.title}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* 右侧固定 */}

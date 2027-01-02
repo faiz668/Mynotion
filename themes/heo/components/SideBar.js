@@ -1,6 +1,6 @@
 import { siteConfig } from '@/lib/config'
-import LazyImage from '@/components/LazyImage'
 import { useRouter } from 'next/router'
+import { BrandAvatar } from './InfoCard'
 import MenuGroupCard from './MenuGroupCard'
 import { MenuListSide } from './MenuListSide'
 
@@ -20,8 +20,7 @@ const SideBar = (props) => {
                 <div>
                     <div onClick={() => { router.push('/') }}
                         className='justify-center items-center flex hover:rotate-45 py-6 hover:scale-105 dark:text-gray-100  transform duration-200 cursor-pointer'>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <LazyImage src={siteInfo?.icon} className='rounded-full' width={80} height={80} alt={siteConfig('AUTHOR')} />
+                        <BrandAvatar icon={siteInfo?.icon} size={80} alt={siteConfig('AUTHOR')} />
                     </div>
                     <MenuGroupCard {...props} />
                 </div>

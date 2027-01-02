@@ -12,42 +12,41 @@ const Footer = () => {
   const BEI_AN_LINK = siteConfig('BEI_AN_LINK')
   const BIO = siteConfig('BIO')
   return (
-    <footer className='relative flex-shrink-0 bg-white dark:bg-[#1a191d] justify-center text-center m-auto w-full leading-6  text-gray-600 dark:text-gray-100 text-sm'>
-      {/* 颜色过度区 */}
-      <div
-        id='color-transition'
-        className='h-32 bg-gradient-to-b from-[#f7f9fe] to-white  dark:bg-[#1a191d] dark:from-inherit dark:to-inherit'
-      />
-
+    <footer
+      className='relative flex-shrink-0 justify-center text-center m-auto w-full leading-6 text-sm'
+      style={{ background: 'var(--heo-footer-top-bg)', color: 'var(--heo-ink-secondary)', borderTop: '1px solid var(--heo-border)' }}>
       {/* 社交按钮 */}
-      <div className='w-full h-24'>
+      <div className='w-full py-5 flex items-center justify-center'>
         <SocialButton />
       </div>
-
-      <br />
 
       {/* 底部页面信息 */}
       <div
         id='footer-bottom'
-        className='w-full h-20 flex flex-col p-3 lg:flex-row justify-between px-6 items-center bg-[#f1f3f7] dark:bg-[#21232A] border-t dark:border-t-[#3D3D3F]'>
+        style={{ background: 'var(--heo-footer-bg)', borderTop: '1px solid var(--heo-border)' }}
+        className='w-full min-h-[4.5rem] flex flex-col gap-1 py-3 px-6 pr-20 lg:flex-row justify-between items-center'>
         <div id='footer-bottom-left' className='text-center lg:text-start'>
           <PoweredBy />
-          <div className='flex gap-x-1'>
+          <div className='flex flex-wrap justify-center lg:justify-start gap-x-1'>
             <CopyRightDate />
             <a
               href={'/about'}
-              className='underline font-semibold dark:text-gray-300 '>
+              style={{ color: 'var(--heo-ink)' }}
+              className='underline font-semibold'>
               {siteConfig('AUTHOR')}
             </a>
             {BIO && <span className='mx-1'> | {BIO}</span>}
           </div>
         </div>
 
-        <div id='footer-bottom-right'>
+        <div id='footer-bottom-right' className='text-center lg:text-end'>
           {BEI_AN && (
             <>
               <i className='fas fa-shield-alt' />{' '}
-              <a href={BEI_AN_LINK} className='mr-2'>
+              <a
+                href={BEI_AN_LINK}
+                style={{ color: 'var(--heo-ink-secondary)' }}
+                className='mr-2 hover:underline whitespace-nowrap'>
                 {siteConfig('BEI_AN')}
               </a>
             </>
@@ -62,8 +61,6 @@ const Footer = () => {
             <i className='fas fa-users' />{' '}
             <span className='px-1 busuanzi_value_site_uv'> </span>{' '}
           </span>
-
-          {/* <h1 className='text-xs pt-4 text-light-400 dark:text-gray-400'>{title} {siteConfig('BIO') && <>|</>} {siteConfig('BIO')}</h1> */}
         </div>
       </div>
     </footer>

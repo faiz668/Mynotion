@@ -1,6 +1,7 @@
 import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  LAUNCHER_STORAGE_KEY,
   clampLauncherPosition,
   isLauncherDrag,
   loadLauncherPosition,
@@ -19,32 +20,61 @@ const getDefaultPosition = () => ({
   y: window.innerHeight - LAUNCHER_SIZE.height - 20
 })
 
+const hasSavedLauncherPosition = () => {
+  try {
+    const raw = window.localStorage.getItem(LAUNCHER_STORAGE_KEY)
+    if (!raw) return false
+    const parsed = JSON.parse(raw)
+    return (
+      typeof parsed?.x === 'number' &&
+      Number.isFinite(parsed.x) &&
+      typeof parsed?.y === 'number' &&
+      Number.isFinite(parsed.y)
+    )
+  } catch {
+    return false
+  }
+}
+
 const KnowledgeGraphLauncher = ({ allLinkPages, depth, post, isDarkMode }) => {
   const launcherRef = useRef(null)
   const pointerStateRef = useRef(null)
+  const hasCustomPositionRef = useRef(false)
   const suppressClickRef = useRef(false)
   const [Drawer, setDrawer] = useState(null)
   const [isOpen, setIsOpen] = useState(false)
   const [position, setPosition] = useState(null)
 
   useEffect(() => {
-    const updatePosition = () => {
-      setPosition(current => {
-        const next = current
+    hasCustomPositionRef.current = hasSavedLauncherPosition()
+    setPosition(
+      hasCustomPositionRef.current
+        ? loadLauncherPosition(
+            getViewport(),
+            LAUNCHER_SIZE,
+            getDefaultPosition()
+          )
+        : getDefaultPosition()
+    )
+
+    const handleResize = () => {
+      if (!hasCustomPositionRef.current) {
+        setPosition(getDefaultPosition())
+        return
+      }
+      setPosition(current =>
+        current
           ? clampLauncherPosition(current, getViewport(), LAUNCHER_SIZE)
           : loadLauncherPosition(
               getViewport(),
               LAUNCHER_SIZE,
               getDefaultPosition()
             )
-        if (current) saveLauncherPosition(next)
-        return next
-      })
+      )
     }
 
-    updatePosition()
-    window.addEventListener('resize', updatePosition)
-    return () => window.removeEventListener('resize', updatePosition)
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
   }, [])
 
   const closeDrawer = useCallback(() => {
@@ -113,6 +143,7 @@ const KnowledgeGraphLauncher = ({ allLinkPages, depth, post, isDarkMode }) => {
     pointerStateRef.current = null
     event.currentTarget.releasePointerCapture?.(event.pointerId)
     if (pointerState.dragged) {
+      hasCustomPositionRef.current = true
       saveLauncherPosition(pointerState.latestPosition)
     }
   }

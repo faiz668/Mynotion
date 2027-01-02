@@ -1,26 +1,36 @@
 import { Home } from '@/components/HeroIcons'
-import LazyImage from '@/components/LazyImage'
 import { siteConfig } from '@/lib/config'
 import SmartLink from '@/components/SmartLink'
+import { BrandAvatar } from './InfoCard'
 
 const Logo = props => {
   const { siteInfo } = props
+  // 顶栏只显示短品牌名（标题在 - 或 | 前的部分），全称留给 SEO，避免挤压中部导航
+  const fullTitle = siteConfig('TITLE') || ''
+  const brandName = fullTitle.split(/\s*[-|]\s*/)[0].trim() || fullTitle
   return (
     <SmartLink href='/' passHref legacyBehavior>
       <div className='flex flex-nowrap items-center cursor-pointer font-extrabold'>
-        <LazyImage
-          src={siteInfo?.icon}
-          width={24}
-          height={24}
-          alt={siteConfig('AUTHOR')}
-          className='mr-4 hidden md:block'
-        />
-        <div id='logo-text' className='group rounded-2xl flex-none relative'>
-          <div className='logo group-hover:opacity-0 opacity-100 visible group-hover:invisible text-lg my-auto rounded dark:border-white duration-200'>
-            {siteConfig('TITLE')}
+        <div className='mr-3 hidden md:flex items-center'>
+          <BrandAvatar
+            icon={siteInfo?.icon}
+            size={26}
+            alt={siteConfig('AUTHOR')}
+          />
+        </div>
+        <div
+          id='logo-text'
+          title={fullTitle}
+          className='group rounded-xl flex-none relative'>
+          <div
+            className='heo-serif group-hover:opacity-0 opacity-100 visible group-hover:invisible text-xl my-auto rounded duration-200 whitespace-nowrap'
+            style={{ color: 'var(--heo-ink)' }}>
+            {brandName}
           </div>
-          <div className='flex justify-center rounded-2xl group-hover:bg-indigo-600 w-full group-hover:opacity-100 opacity-0 invisible group-hover:visible absolute top-0 py-1 duration-200'>
-            <Home className={'w-6 h-6 stroke-white stroke-2 '} />
+          <div
+            className='flex justify-center rounded-xl w-full group-hover:opacity-100 opacity-0 invisible group-hover:visible absolute top-0 py-1 duration-200'
+            style={{ background: 'var(--heo-accent)' }}>
+            <Home className='w-5 h-5 stroke-white stroke-2' />
           </div>
         </div>
       </div>

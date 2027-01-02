@@ -27,3 +27,26 @@ jobs:
             NEXT_PUBLIC_LINK=https://way.one2agi.com
             NEXT_PUBLIC_SITE_ROLE=content
             NEXT_PUBLIC_CONTENT_SITE_URL=https://way.one2agi.com
+            NEXT_PUBLIC_TITLE=碳基玩家指北 - AI时代个体成长与生产力工具指南
+            NEXT_PUBLIC_DESCRIPTION=碳基玩家指北：专为 AI时代个体打造的探索基地。提供前沿AI赋能新范式思维、前沿 AI工具栈教学、自动化工作流与实战商业化攻略，助你打破认知与效率瓶颈，做AI 时代的碳基玩家
+      # 构建完直接部署 VPS，不再经本地中转；只换 way 容器，不动 www/redis
+      # 注：runner scp 直传 VPS 实测仅约 52KB/s（2027-01-02），故改 VPS docker pull
+      # GHCR，只下载变化的层，基础层 VPS 已有可复用
+      - name: Deploy way to VPS
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          T0=$(date +%s)
+          TAG="v4.11.1-ui17-${GITHUB_SHA::7}"
+          echo "deploy tag: notionnext-way:$TAG"
+          KEY_FILE=$(mktemp)
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s\n' "$VPS_SSH_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          SSH_OPTS="-i $KEY_FILE -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30"
+          ssh $SSH_OPTS ubuntu@124.220.65.87 "set -e; P0=\$(date +%s); sudo -n docker pull ghcr.io/faiz668/mynotion-way:latest; P1=\$(date +%s); echo pull-seconds=\$((P1-P0)); sudo -n docker tag ghcr.io/faiz668/mynotion-way:latest notionnext-way:$TAG; cd /opt/notionnext && sudo -n env IMAGE_TAG=$TAG docker compose --env-file .env.production up -d --no-build --pull never way; for i in \$(seq 1 30); do h=\$(sudo -n docker inspect -f '{{.State.Health.Status}}' notionnext-way); echo health=\$h; [ \"\$h\" = healthy ] && break; sleep 5; done; [ \"\$h\" = healthy ]; curl -sf http://127.0.0.1:3031/ -o /tmp/way-home.html && grep -q '碳基玩家指北' /tmp/way-home.html; echo local-title-ok"
+          T1=$(date +%s); echo "remote deploy seconds: $((T1-T0))"
+          curl -sf https://way.one2agi.com/ -o /tmp/way-home.html && grep -q '碳基玩家指北' /tmp/way-home.html
+          echo "way title ok"
+          curl -sf -o /dev/null -w 'www %{http_code}\n' https://www.one2agi.com/

@@ -26,15 +26,22 @@ const BlogPostCard = ({ index, post, showSummary, siteInfo }) => {
     true,
     CONFIG
   )
+  const cardTags =
+    post.tagItems ||
+    (Array.isArray(post.tags) ? post.tags.map(name => ({ name })) : [])
 
   return (
     <article
       className={`${COVER_HOVER_ENLARGE ? 'hover:transition-all duration-150' : ''}`}>
       <div
-        data-wow-delay='.2s'
+        style={{
+          background: 'var(--heo-surface-solid)',
+          borderColor: 'var(--heo-border)',
+          boxShadow: 'var(--heo-shadow-xs)'
+        }}
         className={
           (POST_TWO_COLS ? '2xl:h-96 2xl:flex-col' : '') +
-          ' wow fadeInUp border bg-white dark:bg-[#1e1e1e] flex mb-4 flex-col h-[23rem] md:h-52 md:flex-row  group w-full dark:border-gray-600 hover:border-indigo-600  dark:hover:border-yellow-600 duration-300 transition-colors justify-between overflow-hidden rounded-xl'
+          ' border flex mb-4 flex-col h-[23rem] md:h-52 md:flex-row group w-full duration-300 transition-all justify-between overflow-hidden rounded-xl'
         }>
         {/* 图片封面 */}
         {showPageCover && (
@@ -64,27 +71,27 @@ const BlogPostCard = ({ index, post, showSummary, siteInfo }) => {
             {/* 分类 */}
             {post?.category && (
               <div
-                className={`flex mb-1 items-center ${showPreview ? 'justify-center' : 'justify-start'} hidden md:block flex-wrap dark:text-gray-300 text-gray-600 hover:text-indigo-700 dark:hover:text-yellow-500`}>
+                className={`flex mb-1 items-center ${showPreview ? 'justify-center' : 'justify-start'} hidden md:block flex-wrap`}
+                style={{ color: 'var(--heo-accent-text)' }}>
                 <SmartLink
                   passHref
-                  href={`/category/${post.category}`}
-                  className='cursor-pointer text-xs font-normal menu-link '>
+                  href={`/category/${encodeURIComponent(post.category)}`}
+                  className='cursor-pointer text-xs font-semibold menu-link hover:underline'>
                   {post.category}
                 </SmartLink>
               </div>
             )}
 
-            {/* 标题和图标 */}
+            {/* 标题和图标（ui17：列表用利落无衬线） */}
             <SmartLink
               href={post?.href}
               passHref
-              className={
-                ' group-hover:text-indigo-700 dark:hover:text-yellow-700 dark:group-hover:text-yellow-600 text-black dark:text-gray-100  line-clamp-2 replace cursor-pointer text-xl font-extrabold leading-tight'
-              }>
+              style={{ color: 'var(--heo-ink)' }}
+              className='heo-sans line-clamp-2 replace cursor-pointer text-lg font-bold leading-snug hover:opacity-80 transition-opacity'>
               {siteConfig('POST_TITLE_ICON') && (
                 <NotionIcon
                 icon={post.pageIcon}
-                className="heo-icon w-6 h-6 mr-1 align-middle transform translate-y-[-8%]" // 专门为 Heo 主题的图标设置样式
+                className="heo-icon w-5 h-5 mr-1 align-middle transform translate-y-[-8%]"
               />
               )}
               <span className='menu-link '>{post.title}</span>
@@ -93,7 +100,9 @@ const BlogPostCard = ({ index, post, showSummary, siteInfo }) => {
 
           {/* 摘要 */}
           {(!showPreview || showSummary) && (
-            <main className='line-clamp-2 replace text-gray-700  dark:text-gray-300 text-sm font-light leading-tight'>
+            <main
+              className='line-clamp-2 replace text-sm font-normal leading-relaxed'
+              style={{ color: 'var(--heo-ink-secondary)' }}>
               {post.summary}
             </main>
           )}
@@ -101,7 +110,7 @@ const BlogPostCard = ({ index, post, showSummary, siteInfo }) => {
           <div className='md:flex-nowrap flex-wrap md:justify-start inline-block'>
             <div>
               {' '}
-              {post.tagItems?.map(tag => (
+              {cardTags.map(tag => (
                 <TagItemMini key={tag.name} tag={tag} />
               ))}
             </div>

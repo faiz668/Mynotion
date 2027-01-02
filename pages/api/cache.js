@@ -1,6 +1,8 @@
-import { cleanCache } from '@/lib/cache/local_file_cache'
+import { clearDataCache } from '@/lib/cache/cache_manager'
 import BLOG from '@/blog.config'
 import crypto from 'crypto'
+
+export const config = { maxDuration: 60 }
 
 function constantTimeTokenEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false
@@ -15,7 +17,8 @@ function constantTimeTokenEqual(a, b) {
  * @param {*} req
  * @param {*} res
  */
-export default function handler(req, res) {
+export default async function handler(req, res) {
+  res.setHeader?.('Cache-Control', 'no-store')
   if (req.method !== 'POST') {
     return res.status(405).json({ status: 'error', message: 'Method not allowed' })
   }
@@ -41,10 +44,10 @@ export default function handler(req, res) {
   }
 
   try {
-    cleanCache()
-    res.status(200).json({ status: 'success', message: 'Clean cache successful!' })
+    const stores = await clearDataCache()
+    res.status(200).json({ status: 'success', message: 'Clean cache successful!', stores })
   } catch (error) {
     console.error('Cache clean error:', error)
-    res.status(400).json({ status: 'error', message: 'Clean cache failed!' })
+    res.status(503).json({ status: 'error', message: 'Clean cache failed!' })
   }
 }

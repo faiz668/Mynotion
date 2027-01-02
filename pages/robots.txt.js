@@ -34,7 +34,11 @@ export const getServerSideProps = async ctx => {
   try {
     siteUrl = new URL(link).origin
   } catch {
-    siteUrl = 'https://jichang.world'
+    try {
+      siteUrl = new URL(BLOG.LINK).origin
+    } catch {
+      siteUrl = 'https://www.one2agi.com'
+    }
   }
 
   const robotsTxt = [

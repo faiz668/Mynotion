@@ -63,7 +63,7 @@ const SmartLink = ({ href, children, ...rest }) => {
     const params = new URLSearchParams(queryString)
     const preserved = {}
     for (const [key, value] of params.entries()) {
-      if (value !== '') preserved[key] = value
+      if (value !== '' && key !== 'kind' && key !== 'scene') preserved[key] = value
     }
     return preserved
   }

@@ -50,6 +50,9 @@ const Style = () => {
         --heo-font-serif: 'Noto Serif SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'Songti SC', 'STSong',
           Georgia, 'Times New Roman', serif;
         --heo-font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+        --heo-icon-plate-bg: #ffffff;
+        --heo-icon-plate-border: rgba(34, 28, 18, 0.10);
+        --heo-icon-plate-shadow: 0 1px 2px rgba(24, 18, 10, 0.05);
       }
 
       html.dark,
@@ -87,6 +90,9 @@ const Style = () => {
         --heo-footer-top-bg: rgba(19, 20, 22, 0.86);
         --heo-shadow-xs: 0 2px 12px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.055);
         --heo-shadow-sm: 0 18px 40px -12px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(218, 181, 90, 0.16);
+        --heo-icon-plate-bg: #f3f1ec;
+        --heo-icon-plate-border: rgba(255, 255, 255, 0.14);
+        --heo-icon-plate-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
       }
 
       html {
@@ -296,6 +302,15 @@ const Style = () => {
       }
       .heo-accent-btn:hover {
         background: var(--heo-accent-hover);
+      }
+      #theme-heo .heo-resource-icon-plate {
+        isolation: isolate;
+        background: var(--heo-icon-plate-bg);
+        border-color: var(--heo-icon-plate-border);
+        box-shadow: var(--heo-icon-plate-shadow);
+      }
+      #theme-heo .heo-resource-icon-img {
+        mix-blend-mode: multiply;
       }
       #theme-heo #notion-article h1,
       #theme-heo #notion-article h2,

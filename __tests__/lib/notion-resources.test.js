@@ -4,6 +4,7 @@ import {
   isSafeHttpUrl,
   normalizeDatabaseId,
   mapResourcePage,
+  resolveIconUrl,
   getPublishedResources,
   getResourceBySlug
 } from '@/lib/notion-resources'
@@ -37,6 +38,15 @@ describe('lib/notion-resources', () => {
     expect(isSafeHttpUrl('javascript:alert(1)')).toBe(false)
     expect(isSafeHttpUrl('data:text/html,<script>')).toBe(false)
     expect(isSafeHttpUrl('')).toBe(false)
+  })
+
+  it('resolves Simple Icons for known hosts and 128px Google favicons for unknown hosts', () => {
+    expect(resolveIconUrl('https://www.notion.so')).toBe(
+      'https://cdn.simpleicons.org/notion'
+    )
+    expect(resolveIconUrl('https://example.com/tools')).toBe(
+      'https://www.google.com/s2/favicons?domain=example.com&sz=128'
+    )
   })
 
   it('normalizes 32-char Notion database IDs into dashed UUID format', () => {

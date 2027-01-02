@@ -768,6 +768,42 @@ const LayoutTagIndex = props => {
   )
 }
 
+const ResourceCardIcon = ({ iconUrl, name }) => {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    setFailed(false)
+  }, [iconUrl])
+
+  const showImage = Boolean(iconUrl) && !failed
+  const fallbackChar = String(name || '?').trim().charAt(0).toUpperCase() || '?'
+
+  return (
+    <span
+      className='heo-resource-icon-plate shrink-0 w-10 h-10 p-2 rounded-xl border flex items-center justify-center overflow-hidden'
+      aria-hidden={!showImage}>
+      {showImage ? (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={iconUrl}
+          alt={`${name} 图标`}
+          width={24}
+          height={24}
+          loading='lazy'
+          decoding='async'
+          onError={() => setFailed(true)}
+          className='heo-resource-icon-img w-6 h-6 object-contain rounded-[6px]'
+        />
+      ) : (
+        <span
+          className='heo-serif text-base font-bold leading-none select-none'
+          style={{ color: '#201c16' }}>
+          {fallbackChar}
+        </span>
+      )}
+    </span>
+  )
+}
+
 /**
  * 资源导航首页
  * @param {*} props
@@ -1004,30 +1040,18 @@ const LayoutResourcesIndex = props => {
                           <SmartLink
                             href={`/resources/${encodeURIComponent(item.slug)}`}
                             className='flex-1 block min-w-0'>
-                            <div className='flex items-center gap-3'>
-                              {item.iconUrl && (
-                                <span
-                                  className='shrink-0 w-10 h-10 rounded-xl border flex items-center justify-center overflow-hidden'
-                                  style={{
-                                    background: 'var(--heo-surface-soft)',
-                                    borderColor: 'var(--heo-border)'
-                                  }}>
-                                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                                  <img
-                                    src={item.iconUrl}
-                                    alt={`${item.name} 图标`}
-                                    width={24}
-                                    height={24}
-                                    loading='lazy'
-                                    className='w-6 h-6 object-contain'
-                                  />
-                                </span>
-                              )}
-                              <h3
-                                className='text-base sm:text-lg font-bold leading-snug heo-group-hover-accent-text transition-colors min-w-0'
-                                style={{ color: 'var(--heo-ink)' }}>
-                                {item.name}
-                              </h3>
+                            <div className='flex items-start gap-3'>
+                              <ResourceCardIcon
+                                iconUrl={item.iconUrl}
+                                name={item.name}
+                              />
+                              <div className='min-w-0 flex-1 min-h-10 flex items-center'>
+                                <h3
+                                  className='text-base sm:text-lg font-bold leading-snug heo-group-hover-accent-text transition-colors min-w-0'
+                                  style={{ color: 'var(--heo-ink)' }}>
+                                  {item.name}
+                                </h3>
+                              </div>
                             </div>
                             {item.summary && (
                               <p

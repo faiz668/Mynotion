@@ -1,5 +1,6 @@
 import {
   RESOURCE_CATEGORIES,
+  RESOURCE_SCENES,
   isSafeHttpUrl,
   normalizeDatabaseId,
   mapResourcePage,
@@ -8,12 +9,19 @@ import {
 } from '@/lib/notion-resources'
 
 describe('lib/notion-resources', () => {
-  it('defines the 4 expected resource categories', () => {
+  it('defines the 5 expected resource categories and 4 resource scenes', () => {
     expect(RESOURCE_CATEGORIES).toEqual([
-      '生产力利器评测',
-      '精选开源项目',
-      '技能与提示词库',
-      '聚合资源站点'
+      '评测与榜单',
+      '开源项目',
+      '生产力利器',
+      '技能与提示词',
+      '聚合站点'
+    ])
+    expect(RESOURCE_SCENES).toEqual([
+      '模型测评',
+      '编程开发',
+      '知识管理',
+      '模型与社区'
     ])
   })
 
@@ -31,13 +39,20 @@ describe('lib/notion-resources', () => {
     )
   })
 
-  it('maps Notion resource page properties and sanitizes unsafe URLs', () => {
+  it('maps Notion resource page properties, scenes multi-select, and sanitizes unsafe URLs', () => {
     const mapped = mapResourcePage({
       id: 'page-1',
       properties: {
         名称: { title: [{ plain_text: 'TestTool' }] },
         slug: { rich_text: [{ plain_text: 'test-tool' }] },
-        分类: { select: { name: '精选开源项目' } },
+        分类: { select: { name: '开源项目' } },
+        场景: {
+          multi_select: [
+            { name: '编程开发' },
+            { name: ' 模型测评 ' },
+            { name: '' }
+          ]
+        },
         直达链接: { url: 'javascript:alert(1)' },
         一句话简介: { rich_text: [{ plain_text: 'desc' }] },
         状态: { select: { name: 'Published' } },
@@ -48,12 +63,35 @@ describe('lib/notion-resources', () => {
       id: 'page-1',
       name: 'TestTool',
       slug: 'test-tool',
-      category: '精选开源项目',
+      category: '开源项目',
+      scenes: ['编程开发', '模型测评'],
       url: '',
       summary: 'desc',
       status: 'Published',
       order: 3
     })
+  })
+
+  it('defaults category to 聚合站点 and returns empty scenes array when 场景 is missing or empty', () => {
+    const missingScenes = mapResourcePage({
+      id: 'page-2',
+      properties: {
+        名称: { title: [{ plain_text: 'PlainSite' }] },
+        slug: { rich_text: [{ plain_text: 'plain-site' }] }
+      }
+    })
+    expect(missingScenes.category).toBe('聚合站点')
+    expect(missingScenes.scenes).toEqual([])
+
+    const emptyScenes = mapResourcePage({
+      id: 'page-3',
+      properties: {
+        名称: { title: [{ plain_text: 'EmptyScene' }] },
+        slug: { rich_text: [{ plain_text: 'empty-scene' }] },
+        场景: { multi_select: [] }
+      }
+    })
+    expect(emptyScenes.scenes).toEqual([])
   })
 
   it('degrades gracefully when env vars are missing', async () => {
@@ -81,7 +119,7 @@ describe('lib/notion-resources', () => {
               properties: {
                 名称: { title: [{ plain_text: 'GitHub' }] },
                 slug: { rich_text: [{ plain_text: 'github' }] },
-                分类: { select: { name: '精选开源项目' } },
+                分类: { select: { name: '开源项目' } },
                 直达链接: { url: 'https://github.com' },
                 一句话简介: { rich_text: [{ plain_text: 'Code' }] },
                 状态: { select: { name: 'Published' } },
@@ -93,7 +131,7 @@ describe('lib/notion-resources', () => {
               properties: {
                 名称: { title: [{ plain_text: 'Notion' }] },
                 slug: { rich_text: [{ plain_text: 'notion' }] },
-                分类: { select: { name: '生产力利器评测' } },
+                分类: { select: { name: '生产力利器' } },
                 直达链接: { url: 'https://www.notion.so' },
                 一句话简介: { rich_text: [{ plain_text: 'Docs' }] },
                 状态: { select: { name: 'Published' } },

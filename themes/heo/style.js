@@ -89,6 +89,10 @@ const Style = () => {
         --heo-shadow-sm: 0 18px 40px -12px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(218, 181, 90, 0.16);
       }
 
+      html {
+        overflow-x: clip;
+      }
+
       html,
       body {
         background-color: var(--heo-bg);
@@ -104,6 +108,7 @@ const Style = () => {
         background: transparent;
         color: var(--heo-ink);
         min-height: 100vh;
+        overflow-x: clip;
       }
 
       /* ============ ui17 统一双角微光 + 46px 方格纸纹 + 细胶片噪点 ============ */

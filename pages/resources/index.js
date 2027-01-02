@@ -28,6 +28,6 @@ export async function getStaticProps({ locale }) {
       ...props,
       resourceData
     },
-    revalidate: getPublicContentRevalidateSeconds(props.NOTION_CONFIG)
+    revalidate: resourceData?.configured === false ? 10 : getPublicContentRevalidateSeconds(props.NOTION_CONFIG)
   }
 }

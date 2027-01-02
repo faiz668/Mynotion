@@ -73,6 +73,22 @@ export const MenuListTop = props => {
   // 严格移除顶部「归档」入口
   links = stripArchiveRecursive(links)
 
+  // 顶栏「首页」入口（全部展示）
+  if (Array.isArray(links) && !links.some(l => l && l.name === '首页')) {
+    links = [
+      { id: 'home-nav', icon: 'fa-solid fa-house', name: '首页', href: '/', show: true },
+      ...links
+    ]
+  }
+  // 资源导航点击展示全部（去掉筛选参数）
+  if (Array.isArray(links)) {
+    links = links.map(l =>
+      l && String(l.href || '').startsWith('/resources')
+        ? { ...l, href: '/resources' }
+        : l
+    )
+  }
+
   // 顶栏「报告」入口：直达资源页权威报告筛选（数据仍在资源库一份）
   const reportLink = {
     id: 'report-nav',

@@ -33,7 +33,7 @@ export default function CategoryBar(props) {
         borderColor: 'var(--heo-border)',
         boxShadow: border ? 'var(--heo-shadow-xs)' : 'none'
       }}
-      className={`wow fadeInUp flex flex-nowrap justify-between items-center h-12 px-3 w-full transition-all duration-200 ${
+      className={`flex flex-nowrap justify-between items-center h-12 px-3 w-full transition-all duration-200 ${
         border ? 'border rounded-t-xl' : 'rounded-xl'
       }`}>
       <div

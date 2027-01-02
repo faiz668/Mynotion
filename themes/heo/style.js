@@ -65,7 +65,7 @@ const Style = () => {
         --heo-ink: #efede8;
         --heo-ink-secondary: #c5c3bd;
         --heo-ink-prose: #d2d0ca;
-        --heo-ink-muted: #908f8a;
+        --heo-ink-muted: #a3a29c;
         --heo-border: rgba(255, 255, 255, 0.085);
         --heo-border-strong: rgba(218, 181, 90, 0.28);
         --heo-accent: #dab55a;
@@ -339,6 +339,55 @@ const Style = () => {
         border-color: var(--heo-border) !important;
         border-left-color: var(--heo-accent) !important;
         color: var(--heo-ink-prose) !important;
+      }
+
+      /* ui17 文章内 Notion 表格：横向滚动不裁切、单元格顶对齐、昼夜清晰对比 */
+      #theme-heo #notion-article .notion-simple-table {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+        border-collapse: collapse;
+        margin: 1.25rem 0;
+        border: 1px solid var(--heo-border) !important;
+        border-radius: 10px;
+      }
+      #theme-heo #notion-article .notion-simple-table tbody,
+      #theme-heo #notion-article .notion-simple-table thead {
+        display: table !important;
+        width: max-content !important;
+        min-width: 100% !important;
+        border-collapse: collapse;
+      }
+      #theme-heo #notion-article .notion-simple-table tr {
+        display: table-row !important;
+      }
+      #theme-heo #notion-article .notion-simple-table th,
+      #theme-heo #notion-article .notion-simple-table td {
+        display: table-cell !important;
+        vertical-align: top !important;
+        white-space: normal !important;
+        word-break: break-word;
+        min-width: 120px;
+        max-width: 240px;
+        padding: 10px 12px !important;
+        border: 1px solid var(--heo-border) !important;
+        color: var(--heo-ink-prose);
+        font-size: 13.5px;
+        line-height: 1.65;
+        background: var(--heo-surface-solid);
+      }
+      #theme-heo #notion-article .notion-simple-table tr:first-child td,
+      #theme-heo #notion-article .notion-simple-table th,
+      #theme-heo #notion-article .notion-simple-table-header {
+        background: var(--heo-surface-subtle) !important;
+        color: var(--heo-ink) !important;
+        font-weight: 600;
+      }
+      #theme-heo #notion-article .notion-inline-code {
+        background: var(--heo-surface-subtle);
+        color: var(--heo-accent-text);
       }
 
       /* 公告栏中的字体固定白色 */

@@ -34,7 +34,6 @@ const BlogPostCard = ({ index, post, showSummary, siteInfo }) => {
     <article
       className={`${COVER_HOVER_ENLARGE ? 'hover:transition-all duration-150' : ''}`}>
       <div
-        data-wow-delay='.2s'
         style={{
           background: 'var(--heo-surface-solid)',
           borderColor: 'var(--heo-border)',
@@ -42,7 +41,7 @@ const BlogPostCard = ({ index, post, showSummary, siteInfo }) => {
         }}
         className={
           (POST_TWO_COLS ? '2xl:h-96 2xl:flex-col' : '') +
-          ' wow fadeInUp border flex mb-4 flex-col h-[23rem] md:h-52 md:flex-row group w-full duration-300 transition-all justify-between overflow-hidden rounded-xl'
+          ' border flex mb-4 flex-col h-[23rem] md:h-52 md:flex-row group w-full duration-300 transition-all justify-between overflow-hidden rounded-xl'
         }>
         {/* 图片封面 */}
         {showPageCover && (

@@ -160,18 +160,22 @@ const Header = props => {
           {/* 中间菜单 */}
           <div
             id='nav-bar-swipe'
-            className={`hidden lg:flex flex-grow flex-col items-center justify-center h-full relative w-full`}>
+            className={`hidden lg:flex flex-grow flex-col items-center justify-center h-full relative w-full min-w-0 px-4`}>
             <div
-              className={`absolute transition-all duration-700 ${activeIndex === 0 ? 'opacity-100 mt-0' : '-mt-20 opacity-0 invisible'}`}>
+              className={`absolute transition-[opacity,margin,transform] duration-300 ${!props?.post?.title || activeIndex === 0 ? 'opacity-100 mt-0' : '-mt-20 opacity-0 invisible'}`}>
               <MenuListTop {...props} />
             </div>
-            <div
-              className={`absolute transition-all duration-700 ${activeIndex === 1 ? 'opacity-100 mb-0' : '-mb-20 opacity-0 invisible'}`}>
-              <h1 className='font-bold text-center text-light-400 dark:text-gray-400'>
-                {siteConfig('AUTHOR') || siteConfig('TITLE')}{' '}
-                {siteConfig('BIO') && <>|</>} {siteConfig('BIO')}
-              </h1>
-            </div>
+            {props?.post?.title && (
+              <div
+                className={`absolute max-w-md px-3 transition-[opacity,margin,transform] duration-300 ${activeIndex === 1 ? 'opacity-100 mb-0' : '-mb-20 opacity-0 invisible'}`}>
+                <div
+                  className='font-semibold text-sm text-center truncate'
+                  style={{ color: 'var(--heo-ink-secondary)' }}
+                  title={props.post.title}>
+                  {props.post.title}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* 右侧固定 */}

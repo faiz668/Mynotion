@@ -70,8 +70,13 @@ const SearchInput = props => {
       <input
         ref={searchInputRef}
         type="text"
+        style={{
+          background: 'var(--heo-surface-soft)',
+          color: 'var(--heo-ink)',
+          borderColor: 'var(--heo-border)'
+        }}
         className={
-          'outline-none w-full text-sm pl-5 rounded-lg transition focus:shadow-lg dark:text-gray-300 font-light leading-10 text-black bg-white dark:bg-gray-500'
+          'outline-none w-full text-sm pl-5 pr-12 rounded-lg border transition focus:shadow-lg font-light leading-10 placeholder:opacity-65'
         }
         onKeyUp={handleKeyUp}
         onCompositionStart={lockSearchInput}

@@ -49,7 +49,12 @@ export const PostLock = props => {
               }
             }}
             ref={passwordInputRef} // 绑定ref到passwordInputRef变量
-            className='outline-none flex-1 min-w-0 text-sm pl-5 rounded-l transition focus:shadow-lg  font-light leading-10 bg-gray-100 dark:bg-gray-500'></input>
+            style={{
+              background: 'var(--heo-surface-soft)',
+              color: 'var(--heo-ink)',
+              borderColor: 'var(--heo-border)'
+            }}
+            className='outline-none flex-1 min-w-0 text-sm pl-5 border rounded-l transition focus:shadow-lg font-light leading-10'></input>
           <div
             onClick={() => {
               void submitPassword()

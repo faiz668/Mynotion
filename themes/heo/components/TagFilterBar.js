@@ -64,7 +64,7 @@ export default function TagFilterBar(props) {
         background: 'var(--heo-surface-soft)',
         borderColor: 'var(--heo-border)'
       }}
-      className='wow fadeInUp w-full mb-4 px-3 py-2 flex items-center justify-between overflow-hidden rounded-b-xl border border-t-0 transition-all duration-200'>
+      className='w-full mb-4 px-3 py-2 flex items-center justify-between overflow-hidden rounded-b-xl border border-t-0 transition-all duration-200'>
       {!currentCategory ? (
         <div className='flex items-center justify-between w-full gap-3 flex-wrap'>
           <div className='flex items-center gap-2 min-w-0'>

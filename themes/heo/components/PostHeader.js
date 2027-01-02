@@ -111,10 +111,10 @@ export default function PostHeader({ post, siteInfo, isDarkMode, lock }) {
           </div>
 
           {/* 标题底部补充信息 */}
-          <section className='flex-wrap dark:text-gray-200 text-opacity-70 shadow-text-md flex text-sm  justify-center md:justify-start mt-4 text-white font-light leading-8'>
-            <div className='flex justify-center '>
+          <section className='flex-wrap gap-y-1 shadow-text-md flex text-sm justify-center md:justify-start mt-4 text-white/85 font-light leading-7'>
+            <div className='flex flex-wrap justify-center md:justify-start items-center gap-x-3 gap-y-1'>
               {!lock && (
-                <div className='mr-2'>
+                <div className='whitespace-nowrap'>
                   <WordCount
                     wordCount={post.wordCount}
                     readTime={post.readTime}
@@ -122,18 +122,16 @@ export default function PostHeader({ post, siteInfo, isDarkMode, lock }) {
                 </div>
               )}
               {post?.type !== 'Page' && (
-                <>
-                  <SmartLink
-                    href={`/archive#${formatDateFmt(post?.publishDate, 'yyyy-MM')}`}
-                    passHref
-                    className='pl-1 mr-2 cursor-pointer hover:underline'>
-                    <i className='fa-regular fa-calendar'></i>{' '}
-                    {post?.publishDay}
-                  </SmartLink>
-                </>
+                <SmartLink
+                  href={`/archive#${formatDateFmt(post?.publishDate, 'yyyy-MM')}`}
+                  passHref
+                  className='whitespace-nowrap cursor-pointer hover:underline'>
+                  <i className='fa-regular fa-calendar'></i>{' '}
+                  {post?.publishDay}
+                </SmartLink>
               )}
 
-              <div className='pl-1 mr-2'>
+              <div className='whitespace-nowrap'>
                 <i className='fa-regular fa-calendar-check'></i>{' '}
                 {post.lastEditedDay}
               </div>
@@ -141,7 +139,7 @@ export default function PostHeader({ post, siteInfo, isDarkMode, lock }) {
 
             {/* 阅读统计 */}
             {ANALYTICS_BUSUANZI_ENABLE && (
-              <div className='busuanzi_container_page_pv font-light mr-2'>
+              <div className='busuanzi_container_page_pv font-light ml-2 whitespace-nowrap'>
                 <i className='fa-solid fa-fire-flame-curved'></i>{' '}
                 <span className='mr-2 busuanzi_value_page_pv' />
               </div>

@@ -89,6 +89,15 @@ const SocialButton = () => {
             <i className='transform hover:scale-125 duration-150 fas fa-envelope heo-hover-accent-text' />
           </a>
         )}
+        {ENABLE_RSS && (
+          <a
+            target='_blank'
+            rel='noreferrer'
+            title={'RSS'}
+            href={'/rss/feed.xml'}>
+            <i className='transform hover:scale-125 duration-150 fas fa-rss heo-hover-accent-text' />
+          </a>
+        )}
         {CONTACT_BILIBILI && (
           <a
             target='_blank'

@@ -51,7 +51,6 @@ import CONFIG from './config'
 import { Style } from './style'
 import AISummary from '@/components/AISummary'
 import ArticleExpirationNotice from '@/components/ArticleExpirationNotice'
-import ResourceBlocks from '@/components/ResourceBlocks'
 import { RESOURCE_CATEGORIES, RESOURCE_SCENES } from '@/lib/notion-resources'
 import ResourceFilterBar from './components/ResourceFilterBar'
 
@@ -68,7 +67,9 @@ const LayoutBase = props => {
   const { fullWidth, isDarkMode } = useGlobal()
   const router = useRouter()
   const [readProgress, setReadProgress] = useState(0)
-  const isArticleRoute = Boolean(props?.post) && router.pathname.startsWith('/[prefix]')
+  const isArticleRoute =
+    (Boolean(props?.post) && router.pathname.startsWith('/[prefix]')) ||
+    (Boolean(props?.resource) && router.route === '/resources/[slug]')
 
   // 同步 html[data-theme] 与 body.heo-is-article，确保首页与详情页共用同一套昼夜主题
   useEffect(() => {
@@ -1084,7 +1085,7 @@ const LayoutResourceDetail = props => {
     <>
       <SEO {...props} />
       <div className='px-5 md:px-0'>
-        <article className='heo-article-sheet rounded-2xl p-6 sm:p-10 my-4 border max-w-[720px] mx-auto w-full'>
+        <article className='heo-article-sheet rounded-2xl p-6 sm:p-10 my-4 border xl:max-w-4xl mx-auto w-full'>
           <div className='flex flex-wrap items-center justify-between gap-3 mb-6'>
             <SmartLink
               href='/resources'
@@ -1153,7 +1154,13 @@ const LayoutResourceDetail = props => {
             style={{ borderColor: 'var(--heo-border)' }}
           />
 
-          <ResourceBlocks blocks={resource?.blocks || []} />
+          {resource?.blockMap && Object.keys(resource.blockMap.block || {}).length > 0 ? (
+            <NotionPage post={resource} />
+          ) : (
+            <p className='text-sm py-6 text-center' style={{ color: 'var(--heo-ink-muted)' }}>
+              暂无正文内容或暂时无法加载，请稍后刷新。
+            </p>
+          )}
         </article>
       </div>
     </>

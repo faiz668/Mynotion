@@ -361,7 +361,7 @@ const Style = () => {
       #theme-heo #notion-article .notion-simple-table tbody,
       #theme-heo #notion-article .notion-simple-table thead {
         display: table !important;
-        width: max-content !important;
+        width: 100% !important;
         min-width: 100% !important;
         border-collapse: collapse;
       }
@@ -374,7 +374,7 @@ const Style = () => {
         vertical-align: top !important;
         white-space: normal !important;
         word-break: break-word;
-        min-width: 120px;
+        min-width: 96px;
         max-width: 240px;
         padding: 10px 12px !important;
         border: 1px solid var(--heo-border) !important;

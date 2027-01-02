@@ -42,6 +42,7 @@ describe('lib/notion-resources', () => {
   it('maps Notion resource page properties, scenes multi-select, and sanitizes unsafe URLs', () => {
     const mapped = mapResourcePage({
       id: 'page-1',
+      last_edited_time: '2026-01-02T03:04:05.000Z',
       properties: {
         名称: { title: [{ plain_text: 'TestTool' }] },
         slug: { rich_text: [{ plain_text: 'test-tool' }] },
@@ -68,7 +69,8 @@ describe('lib/notion-resources', () => {
       url: '',
       summary: 'desc',
       status: 'Published',
-      order: 3
+      order: 3,
+      lastEditedDate: '2026-01-02T03:04:05.000Z'
     })
   })
 
@@ -82,6 +84,7 @@ describe('lib/notion-resources', () => {
     })
     expect(missingScenes.category).toBe('聚合站点')
     expect(missingScenes.scenes).toEqual([])
+    expect(missingScenes.lastEditedDate).toBe('')
 
     const emptyScenes = mapResourcePage({
       id: 'page-3',
@@ -108,7 +111,8 @@ describe('lib/notion-resources', () => {
     }
   })
 
-  it('queries published items sorted by order and fetches detail blocks', async () => {
+  it('queries published items sorted by order and returns detail metadata without fetching blocks', async () => {
+    const blocksList = jest.fn()
     const mockClient = {
       databases: {
         query: jest.fn().mockResolvedValue({
@@ -143,10 +147,7 @@ describe('lib/notion-resources', () => {
       },
       blocks: {
         children: {
-          list: jest.fn().mockResolvedValue({
-            has_more: false,
-            results: [{ id: 'b1', type: 'paragraph', has_children: false, paragraph: { rich_text: [{ plain_text: 'Hello' }] } }]
-          })
+          list: blocksList
         }
       }
     }
@@ -162,7 +163,26 @@ describe('lib/notion-resources', () => {
       databaseId: '4484f4cfc8e281a4a388c05cd695783d',
       client: mockClient
     })
-    expect(detail.item.name).toBe('Notion')
-    expect(detail.item.blocks).toHaveLength(1)
+    expect(detail.configured).toBe(true)
+    expect(detail.item).toEqual({
+      id: 'p1',
+      name: 'Notion',
+      slug: 'notion',
+      category: '生产力利器',
+      scenes: [],
+      url: 'https://www.notion.so',
+      summary: 'Docs',
+      status: 'Published',
+      order: 1,
+      lastEditedDate: ''
+    })
+    expect(detail.item.blocks).toBeUndefined()
+    expect(blocksList).not.toHaveBeenCalled()
+
+    const missing = await getResourceBySlug('does-not-exist', {
+      databaseId: '4484f4cfc8e281a4a388c05cd695783d',
+      client: mockClient
+    })
+    expect(missing).toEqual({ item: null, configured: true })
   })
 })

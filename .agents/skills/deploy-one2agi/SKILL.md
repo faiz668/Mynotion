@@ -7,6 +7,9 @@ description: Use when deploying or updating one2agi.com (app) / way.one2agi.com 
 
 `www.one2agi.com`（app 容器:3030）与 `way.one2agi.com`（way 容器:3031）共用同一 Notion 内容源与配置库，跑在腾讯云 VPS Docker，并通过专有 Cloudflare Worker 代理高速直连 Notion API。（注：端口 3032 的 clipper 为独立容器服务，独立维护）。
 
+## 云端 agent 部署路线（2027-01-02 Ti 确认）
+傻妞云机沙箱建不了 Docker 镜像，deploy.sh 本地构建路线走不通；云端部署走 GitHub Actions build-way 构建推 GHCR、SSH 直部署 VPS（只换 way），拉取走 ghcr.dockerproxy.net 加速回退直连。本地电脑仍用 deploy.sh。部署前先读本 skill。
+
 ## 核心原则
 
 1. **共享缓存冲突防范**：容器共享 Redis 的 `global_data_*` 缓存（key 不含容器角色）→ **改站点身份配置后必须清缓存，否则容器间互相串值**。详情见 `references/caching.md`。
